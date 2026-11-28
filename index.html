@@ -438,8 +438,8 @@ const SITE_INFO = "ladiffusa.fjkrx@passinbox.com"; // contatto gestore nel foote
 // Chiavi PUBBLICHE per progetto: la privacy reale e' la Row Level Security del database.
 const SB_URL = "https://fnyljbouqpufhhhrkdgm.supabase.co";
 const SB_KEY = "sb_publishable_y0Gh6T0L4_HQZNhdxZKXzw_iy2rYqXF";
-function sbMapOffer(r){ return {title:r.title,author:r.author||"",isbn:r.isbn||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group||"adults",type:"offer",status:r.status==="lent"?"lent":"ok",genre:r.genre||"fiction",desc:r.description||"",coverUrl:r.cover_url||"",added:r.added||"",dbid:r.id}; }
-function sbMapWish(r){ return {title:r.title,author:"",kind:r.kind==="similar"?"similar":r.kind==="topic"?"theme":"title",likes:r.likes||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group||"adults",type:"wish",genre:r.genre||"fiction",desc:r.description||"",cover:"#111827",added:String(r.created_at||"").slice(0,10),dbid:r.id}; }
+function sbMapOffer(r){ return {title:r.title,author:r.author||"",isbn:r.isbn||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"offer",status:r.status==="lent"?"lent":"ok",genre:r.genre||"fiction",desc:r.description||"",coverUrl:r.cover_url||"",cover:r.cover||"#7c6a58",coverId:r.cover_id||"",note:r.note||"",added:r.added||"",dbid:r.id}; }
+function sbMapWish(r){ return {title:r.title,author:"",kind:r.kind==="similar"?"similar":r.kind==="topic"?"theme":"title",likes:r.likes||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"wish",genre:r.genre||"fiction",desc:r.description||"",cover:"#111827",added:String(r.created_at||"").slice(0,10),dbid:r.id}; }
 async function sbLoad(){
   try{
     const h = {apikey:SB_KEY, Authorization:"Bearer "+SB_KEY};
