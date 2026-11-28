@@ -490,7 +490,7 @@ async function sbBoot(){
 async function acctSheet(){
   const t=T[S.lang];
   $("sheet").innerHTML=
-    `<div class="grab"></div><div class="closeRow"><button class="close" id="sheetClose">\u2715</button></div>`+
+    `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
     `<div class="dtitle">${t.accTitle}</div>`;
   $("overlay").style.display="flex";
   $("sheetClose").addEventListener("click",closeSheet);
