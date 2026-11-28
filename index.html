@@ -72,6 +72,10 @@
   .qrBtn{display:inline-flex;align-items:center;justify-content:center;padding:.26rem .5rem}
   .qrBtn svg{width:14px;height:14px;display:block}
   .themeBtn{cursor:pointer}
+  .acctMailIn{border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink)}
+  .mrow{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.45rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
+  .mrow:last-of-type{border-bottom:none}
+  .mstat{font-size:.7rem;color:var(--mut);flex-shrink:0;text-align:right}
   @media (max-width:26rem){ /* schermi stretti: logo più piccolo, così toprow non va mai a capo */
     .logo{font-size:1.15rem}
     .logo .mark{font-size:1rem}
@@ -328,6 +332,7 @@
     </select>
     <button id="qrBtn" class="qrBtn" aria-label="Mostra il QR per condividere il sito"><svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" d="M3 3h7v7H3V3zm2 2v3h3V5H5zM14 3h7v7h-7V3zm2 2v3h3V5h-3zM3 14h7v7H3v-7zm2 2v3h3v-3H5zM14 14h3v3h-3v-3zM19 14h2v2h-2v-2zM14 19h7v2h-7v-2z"/></svg></button>
     <button id="themeBtn" class="themeBtn" aria-label="Tema">🌙</button>
+    <button id="userBtn" class="themeBtn" aria-label="Account">👤</button>
   </div>
   <p class="tagline" id="tagline"></p>
 </div>
@@ -427,6 +432,99 @@ const GENRES = ["fiction","mystery","sff","comics","poetry","nonfiction","histor
 const SITE_CONTACT = "6btksjfx@anonaddy.me"; // alias email pubblico del sito
 const PAUSED = true; // 3 Nov 2026: pausa tecnica (casella del gestore non raggiungibile) - form e richieste email disattivati. Rimettere a false per riattivare.
 const SITE_INFO = "ladiffusa.fjkrx@passinbox.com"; // contatto gestore nel footer/Impressum
+
+// ============ SUPABASE (passo 2, fase 1) ============
+// Catalogo dal database; il seed BOOKS sopra resta come fallback (database vuoto o offline).
+// Chiavi PUBBLICHE per progetto: la privacy reale e' la Row Level Security del database.
+const SB_URL = "https://fnyljbouqpufhhhrkdgm.supabase.co";
+const SB_KEY = "sb_publishable_y0Gh6T0L4_HQZNhdxZKXzw_iy2rYqXF";
+function sbMapOffer(r){ return {title:r.title,author:r.author||"",isbn:r.isbn||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group||"adults",type:"offer",status:r.status==="lent"?"lent":"ok",genre:r.genre||"fiction",desc:r.description||"",coverUrl:r.cover_url||"",added:r.added||"",dbid:r.id}; }
+function sbMapWish(r){ return {title:r.title,author:"",kind:r.kind==="similar"?"similar":r.kind==="topic"?"theme":"title",likes:r.likes||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group||"adults",type:"wish",genre:r.genre||"fiction",desc:r.description||"",cover:"#111827",added:String(r.created_at||"").slice(0,10),dbid:r.id}; }
+async function sbLoad(){
+  try{
+    const h = {apikey:SB_KEY, Authorization:"Bearer "+SB_KEY};
+    const [bo,wi] = await Promise.all([
+      fetch(SB_URL+"/rest/v1/catalog_books?select=*",{headers:h}).then(x=>{ if(!x.ok) throw new Error("books "+x.status); return x.json(); }),
+      fetch(SB_URL+"/rest/v1/catalog_wishes?select=*",{headers:h}).then(x=>{ if(!x.ok) throw new Error("wishes "+x.status); return x.json(); })
+    ]);
+    const rows = bo.map(sbMapOffer).concat(wi.map(sbMapWish));
+    if(rows.length){ BOOKS.length=0; rows.forEach(r=>BOOKS.push(r)); renderAll(); }
+  }catch(e){ /* fallback silenzioso: resta il seed locale */ }
+}
+
+// ---- i18n account (passo 2) ----
+
+// ---- auth: link magico PKCE, REST diretto (zero librerie) ----
+let SESS=null;
+function sbHeaders(tok){ const h={apikey:SB_KEY,"Content-Type":"application/json"}; if(tok)h.Authorization="Bearer "+tok; return h; }
+function sbSaveSession(s){ try{ store.setItem("bb-sb",JSON.stringify(s)); }catch(e){} }
+function sbLoadSession(){ try{ return JSON.parse(store.getItem("bb-sb")||"null"); }catch(e){ return null; } }
+function sbClearSession(){ try{ store.removeItem("bb-sb"); }catch(e){} }
+function sbB64url(bytes){ let s=""; new Uint8Array(bytes).forEach(c=>{ s+=String.fromCharCode(c); }); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+async function sbLogin(email){
+  const vrf=sbB64url(crypto.getRandomValues(new Uint8Array(32)));
+  const ch=sbB64url(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(vrf)));
+  try{ store.setItem("bb-pkce",vrf); }catch(e){}
+  const r=await fetch(SB_URL+"/auth/v1/otp",{method:"POST",headers:sbHeaders(),body:JSON.stringify({email:email,create_user:true,code_challenge:ch,code_challenge_method:"s256"})});
+  if(!r.ok) throw new Error("otp "+r.status);
+}
+async function sbExchange(code){
+  let vrf=""; try{ vrf=store.getItem("bb-pkce")||""; }catch(e){}
+  const r=await fetch(SB_URL+"/auth/v1/token?grant_type=pkce",{method:"POST",headers:sbHeaders(),body:JSON.stringify({auth_code:code,code_verifier:vrf})});
+  if(!r.ok) throw new Error("pkce "+r.status);
+  const j=await r.json();
+  sbSaveSession({access_token:j.access_token,expires_at:Date.now()+((j.expires_in||3600)*1000),user:{id:j.user.id,email:j.user.email}});
+  try{ store.removeItem("bb-pkce"); }catch(e){}
+}
+async function sbLogout(){
+  const s=sbLoadSession();
+  if(s&&s.access_token) fetch(SB_URL+"/auth/v1/signout",{method:"POST",headers:sbHeaders(s.access_token)}).catch(function(){});
+  sbClearSession(); SESS=null;
+}
+async function sbBoot(){
+  const q=new URLSearchParams(location.search);
+  if(q.get("code")){ try{ await sbExchange(q.get("code")); history.replaceState(null,"",location.pathname); }catch(e){} }
+  SESS=sbLoadSession();
+  if(!SESS || !SESS.expires_at || Date.now()>SESS.expires_at){ SESS=null; sbClearSession(); }
+}
+async function acctSheet(){
+  const t=T[S.lang];
+  $("sheet").innerHTML=
+    `<div class="grab"></div><div class="closeRow"><button class="close" id="sheetClose">\u2715</button></div>`+
+    `<div class="dtitle">${t.accTitle}</div>`;
+  $("overlay").style.display="flex";
+  $("sheetClose").addEventListener("click",closeSheet);
+  if(!SESS){
+    $("sheet").innerHTML+=
+      `<div class="downer">${t.accIntro}</div>`+
+      `<input class="acctMailIn" id="acctMail" type="email" inputmode="email" autocomplete="email" placeholder="nome@email.it" style="width:100%;font-size:1rem;padding:.6rem .7rem;margin:.2rem 0 .7rem">`+
+      `<button class="contact offer" id="acctGo">${t.accSend}</button>`;
+    $("acctGo").addEventListener("click",async function(){
+      const em=$("acctMail").value.trim();
+      if(!em){ $("acctMail").focus(); return; }
+      $("acctGo").disabled=true;
+      try{ await sbLogin(em); toast(t.accSent); closeSheet(); }
+      catch(e){ $("acctGo").disabled=false; toast(t.accErr); }
+    });
+  }else{
+    const h=sbHeaders(SESS.access_token);
+    const [bs,ws,pr]=await Promise.all([
+      fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])
+    ]);
+    const nick=(pr&&pr[0]&&pr[0].pseudonym)||"";
+    const stat=b=> b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej : b.status==="lent"?t.accLent : b.status==="paused"?t.accAvail : t.accAvail;
+    const rows=bs.map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}</span></div>`)
+      .concat(ws.map(w=>`<div class="mrow"><span>\u2728 ${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej:t.accWish}</span></div>`));
+    $("sheet").innerHTML+=
+      `<div class="downer">${t.accHi}${nick?", "+esc(nick):""} \u270b</div>`+
+      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.accMine}</div>`+
+      (rows.length?rows.join(""):`<div class="downer">${t.accNone}</div>`)+
+      `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
+    $("acctOut").addEventListener("click",async function(){ await sbLogout(); closeSheet(); toast(t.accTitle+" \u2714"); });
+  }
+}
 
 // ============ UI STRINGS ============
 const T = {
@@ -626,6 +724,10 @@ const T = {
     mailFoot:"—\nLa Diffusa · https://apfallin.github.io/la-diffusa/\nCommunity service in beta: we do our best, but lending and arrangements stay between people, who remain the only ones responsible."
   }
 };
+
+Object.assign(T.it,{accTitle:"Il mio account",accIntro:"Lascia la tua email: ti inviamo un link per entrare. Niente password, niente account Google: va bene qualsiasi email.",accSend:"Inviami il link",accSent:"Link inviato! Controlla la tua email (anche nello spam) e clicca sul collegamento per entrare.",accErr:"Invio non riuscito, riprova tra un po'.",accLogout:"Esci",accMine:"I miei libri",accNone:"Non hai ancora offerte né desideri sullo scaffale.",accPend:"\u23f3 in revisione",accLent:"\ud83d\udcd5 in prestito",accAvail:"\u2705 disponibile",accWish:"\u2728 desiderio",accRej:"non approvato",accHi:"Ciao"});
+Object.assign(T.de,{accTitle:"Mein Account",accIntro:"Gib deine E-Mail ein: wir schicken dir einen Link zum Anmelden. Kein Passwort, kein Google-Konto: jede E-Mail funktioniert.",accSend:"Link senden",accSent:"Link gesendet! Pr\u00fcfe dein Postfach (auch den Spam-Ordner) und klicke auf den Link.",accErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",accLogout:"Abmelden",accMine:"Meine B\u00fccher",accNone:"Du hast noch keine Angebote oder W\u00fcnsche im Regal.",accPend:"\u23f3 in Pr\u00fcfung",accLent:"\ud83d\udcd5 verliehen",accAvail:"\u2705 verf\u00fcgbar",accWish:"\u2728 Wunsch",accRej:"abgelehnt",accHi:"Hallo"});
+Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will send you a link to sign in. No password, no Google account: any email works.",accSend:"Send me the link",accSent:"Link sent! Check your inbox (including spam) and click the link to sign in.",accErr:"Could not send the link, please try again later.",accLogout:"Sign out",accMine:"My books",accNone:"You have no offers or wishes on the shelf yet.",accPend:"\u23f3 under review",accLent:"\ud83d\udcd5 on loan",accAvail:"\u2705 available",accWish:"\u2728 wish",accRej:"not approved",accHi:"Hi"});
 
 // ============ STATE ============
 const store = (()=>{ try { return window.localStorage; } catch(e){ return {getItem:()=>null,setItem:()=>{}}; } })();
@@ -1066,6 +1168,9 @@ $("favChip").addEventListener("click",()=>{ S.fav=!S.fav; $("favChip").classList
 $("langSel").addEventListener("change",e=>{S.lang=e.target.value;try{store.setItem("bb-lang",S.lang);}catch(err){} applyLang();});
 
 applyLang();
+try{ $("userBtn").addEventListener("click",acctSheet); }catch(e){} // passo 2: area "Il mio account / I miei libri"
+sbBoot(); // passo 2: auth (link magico): verifica sessione + scambio codice PKCE all'arrivo dal link
+sbLoad(); // passo 2: catalogo dal database (fallback: seed locale se vuoto/offline)
 
 // Some mobile browsers (e.g. Firefox Android) restore form controls after a reload or
 // back navigation WITHOUT firing a change event -> the language select could show a
