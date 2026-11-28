@@ -508,11 +508,13 @@ async function acctSheet(){
     });
   }else{
     const h=sbHeaders(SESS.access_token);
+    const st={b:"?",w:"?",p:"?"};
     const [bs,ws,pr]=await Promise.all([
-      fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
-      fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
-      fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])
+      fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.b=r.status;return r.ok?r.json():[];}).catch(()=>{st.b="ERR";return [];}),
+      fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.w=r.status;return r.ok?r.json():[];}).catch(()=>{st.w="ERR";return [];}),
+      fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.p=r.status;return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];})
     ]);
+    if(st.b==="401"||st.p==="401"){ sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
     const nick=(pr&&pr[0]&&pr[0].pseudonym)||"";
     const stat=b=> b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej : b.status==="lent"?t.accLent : b.status==="paused"?t.accAvail : t.accAvail;
     const rows=bs.map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}</span></div>`)
@@ -521,6 +523,7 @@ async function acctSheet(){
       `<div class="downer">${t.accHi}${nick?", "+esc(nick):""} \u270b</div>`+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.accMine}</div>`+
       (rows.length?rows.join(""):`<div class="downer">${t.accNone}</div>`)+
+      `<div class="dfoot" style="font-size:.65rem;opacity:.6">diag uid:${String(SESS.user.id).slice(0,8)} b:${st.b} w:${st.w} p:${st.p}</div>`+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); closeSheet(); toast(t.accTitle+" \u2714"); });
   }
