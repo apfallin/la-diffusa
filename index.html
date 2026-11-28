@@ -493,7 +493,6 @@ async function acctSheet(){
     `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
     `<div class="dtitle">${t.accTitle}</div>`;
   $("overlay").style.display="flex";
-  $("sheetClose").addEventListener("click",closeSheet);
   if(!SESS){
     $("sheet").innerHTML+=
       `<div class="downer">${t.accIntro}</div>`+
