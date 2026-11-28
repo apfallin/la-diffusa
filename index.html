@@ -523,7 +523,6 @@ async function acctSheet(){
       `<div class="downer">${t.accHi}${nick?", "+esc(nick):""} \u270b</div>`+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.accMine}</div>`+
       (rows.length?rows.join(""):`<div class="downer">${t.accNone}</div>`)+
-      `<div class="dfoot" style="font-size:.65rem;opacity:.6">diag uid:${String(SESS.user.id).slice(0,8)} b:${st.b} w:${st.w} p:${st.p}</div>`+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); closeSheet(); toast(t.accTitle+" \u2714"); });
   }
