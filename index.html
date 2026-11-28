@@ -493,7 +493,7 @@ async function acctSheet(){
     `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
     `<div class="dtitle">${t.accTitle}</div>`;
   $("overlay").style.display="flex";
-  if(!SESS){
+  if(!SESS||!SESS.user||!SESS.user.id){
     $("sheet").innerHTML+=
       `<div class="downer">${t.accIntro}</div>`+
       `<input class="acctMailIn" id="acctMail" type="email" inputmode="email" autocomplete="email" placeholder="nome@email.it" style="width:100%;font-size:1rem;padding:.6rem .7rem;margin:.2rem 0 .7rem">`+
@@ -509,9 +509,9 @@ async function acctSheet(){
     const h=sbHeaders(SESS.access_token);
     const st={b:"?",w:"?",p:"?"};
     const [bs,ws,pr]=await Promise.all([
-      fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.b=r.status;return r.ok?r.json():[];}).catch(()=>{st.b="ERR";return [];}),
-      fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.w=r.status;return r.ok?r.json():[];}).catch(()=>{st.w="ERR";return [];}),
-      fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.p=r.status;return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];})
+      fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.b=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.b="ERR";return [];}),
+      fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.w=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.w="ERR";return [];}),
+      fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.p=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];})
     ]);
     if(st.b==="401"||st.p==="401"){ sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
     const nick=(pr&&pr[0]&&pr[0].pseudonym)||"";
