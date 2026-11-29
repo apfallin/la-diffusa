@@ -1066,7 +1066,7 @@ function loanReqSheet(b){ // fase 2: richiesta di prestito in-app
     const dur=$("durSel").value;
     try{
       if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); }
-      const r=await sbSend("POST","loan_requests",{book_id:b.dbid,requester_id:SESS.user.id,duration:dur===""?null:t.dOpts[+dur],status:"waiting"});
+      const r=await sbSend("POST","loan_requests",{book_id:b.dbid,requester_id:SESS.user.id,duration:dur===""?"":t.dOpts[+dur],status:"waiting"});
       if(!r.ok){ if(r.status===400||r.status===403){ toast(t.reqOwn); closeSheet(); return; } throw new Error("post "+r.status); }
       toast(t.reqSent,6000); closeSheet();
     }catch(e){ this.disabled=false; toast(t.reqErr); }
