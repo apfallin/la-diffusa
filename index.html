@@ -76,6 +76,9 @@
   .mrow{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.45rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
   .mrow:last-of-type{border-bottom:none}
   .mstat{font-size:.7rem;color:var(--mut);flex-shrink:0;text-align:right}
+  .pillb{font:.75rem var(--font-head);border:1px solid var(--line);border-radius:.5rem;padding:.15rem .45rem;background:var(--paper);color:var(--ink);cursor:pointer}
+  .pillb.yes{border-color:#42694f;color:#42694f;font-weight:600}
+  .pillb.no{border-color:var(--mut);color:var(--mut)}
   .flbl{font-size:.8rem;color:var(--mut);margin:.65rem 0 .15rem;display:block}
   .fin{width:100%;font-size:1rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
   .fsel{width:100%;font-size:1rem;padding:.55rem .45rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
@@ -492,6 +495,14 @@ async function sbRefresh(){ // passo 2: refresh token per sessioni oltre l'ora
     SESS=sbLoadSession(); return true;
   }catch(e){ return false; }
 }
+async function sbSend(method,path,body){ // fase 2 prestiti: POST/PATCH con JWT + 1 retry dopo refresh su 401
+  const call=()=>fetch(SB_URL+"/rest/v1/"+path,{method:method,headers:sbHeaders(SESS.access_token),body:JSON.stringify(body)});
+  let r=await call();
+  if(r.status===401&&await sbRefresh()) r=await call();
+  return r;
+}
+function loanDueDays(d){ const i=T[S.lang].dOpts.indexOf(d); return i===0?14:i===1?30:i===2?45:42; } // 3 giorni per accordarsi + durata; default 6 settimane
+function loanFmtD(iso){ return new Date(iso+"T12:00:00").toLocaleDateString(S.lang==="de"?"de-DE":S.lang==="it"?"it-IT":"en-GB",{day:"numeric",month:"short",year:"numeric"}); }
 async function sbLogout(){
   const s=sbLoadSession();
   if(s&&s.access_token) fetch(SB_URL+"/auth/v1/signout",{method:"POST",headers:sbHeaders(s.access_token)}).catch(function(){});
@@ -526,23 +537,61 @@ async function acctSheet(retried){
     if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); } // token in scadenza: refresh proattivo
     if(!SESS||!SESS.user||!SESS.access_token){ sbClearSession(); toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
     const h=sbHeaders(SESS.access_token);
+    const me=encodeURIComponent(SESS.user.id);
     const st={b:"?",w:"?",p:"?"};
-    const [bs,ws,pr]=await Promise.all([
-      fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.b=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.b="ERR";return [];}),
-      fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.w=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.w="ERR";return [];}),
-      fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.p=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];})
+    const [bs,ws,pr,rq,myq,ln]=await Promise.all([
+      fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+me,{headers:h}).then(r=>{st.b=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.b="ERR";return [];}),
+      fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+me,{headers:h}).then(r=>{st.w=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.w="ERR";return [];}),
+      fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+me,{headers:h}).then(r=>{st.p=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];}),
+      fetch(SB_URL+"/rest/v1/loan_requests?select=id,requester_id,duration,books!inner(id,title)&books.owner_id=eq."+me+"&status=eq.waiting&order=created_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/loan_requests?select=id,status,books!inner(id,title)&requester_id=eq."+me+"&status=in.(waiting,declined)&order=created_at.desc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,status,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.active&order=due_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])
     ]);
     if(st.b==="401"||st.p==="401"){ if(!retried&&await sbRefresh()){ acctSheet(true); return; } sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
+    const cpIds=[...new Set(ln.map(l=>l.lender_id===SESS.user.id?l.borrower_id:l.lender_id))];
+    const cp={};
+    if(cpIds.length){ (await fetch(SB_URL+"/rest/v1/profiles?select=id,pseudonym,contact_email&id=in.("+cpIds.map(encodeURIComponent).join(",")+")",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])).forEach(p=>{cp[p.id]=p;}); }
     const nick=(pr&&pr[0]&&pr[0].pseudonym)||"";
     const stat=b=> b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej : b.status==="lent"?t.accLent : b.status==="paused"?t.accAvail : t.accAvail;
     const rows=bs.map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}</span></div>`)
-      .concat(ws.map(w=>`<div class="mrow"><span>\u2728 ${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej:t.accWish}</span></div>`));
+      .concat(ws.map(w=>`<div class="mrow"><span>✨ ${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej:t.accWish}</span></div>`));
+    const rqHtml=rq.length?rq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}${q.duration?" · "+esc(q.duration):""}</span><span class="mstat"><button class="pillb yes" data-act="lend" data-rid="${q.id}" data-bid="${q.books.id}" data-req="${q.requester_id}" data-dur="${esc(q.duration||"")}">${t.reqYes}</button> <button class="pillb no" data-act="decline" data-rid="${q.id}">${t.reqNo}</button></span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
+    const lnHtml=ln.length?ln.map(l=>{ const other=l.lender_id===SESS.user.id?cp[l.borrower_id]:cp[l.lender_id]; const isL=l.lender_id===SESS.user.id; return `<div class="mrow"><span>📕 ${esc(l.books.title)} · ${esc((other&&other.pseudonym)||"")} ${other&&other.contact_email?"<small>"+esc(other.contact_email)+"</small>":""} · ${t.due} ${loanFmtD(l.due_at)}</span><span class="mstat">${isL?`<button class="pillb yes" data-act="return" data-lid="${l.id}" data-bid="${l.book_id}">${t.retBtn}</button>`:t.accLent}</span></div>`;}).join(""):`<div class="downer">${t.loansNone}</div>`;
+    const myqHtml=myq.length?myq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}</span><span class="mstat">${q.status==="waiting"?t.statW:t.statD}</span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
     $("sheet").innerHTML+=
-      `<div class="downer">${t.accHi}${nick?", "+esc(nick):""} \u270b</div>`+
+      `<div class="downer">${t.accHi}${nick?", "+esc(nick):""} 👋</div>`+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.accMine}</div>`+
       (rows.length?rows.join(""):`<div class="downer">${t.accNone}</div>`)+
+      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secReq}</div>`+rqHtml+
+      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secLoans}</div>`+lnHtml+
+      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secMine}</div>`+myqHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
-    $("acctOut").addEventListener("click",async function(){ await sbLogout(); closeSheet(); toast(t.accTitle+" \u2714"); });
+    $("acctOut").addEventListener("click",async function(){ await sbLogout(); closeSheet(); toast(t.accTitle+" ✔"); });
+    const loanRefresh=async()=>{ await sbLoad(); renderAll(); acctSheet(true); };
+    $("sheet").querySelectorAll("[data-act]").forEach(btn=>btn.addEventListener("click",async function(){
+      const act=this.dataset.act; this.disabled=true;
+      try{
+        if(act==="decline"){
+          const r=await sbSend("PATCH","loan_requests?id=eq."+this.dataset.rid,{status:"declined"});
+          if(!r.ok) throw new Error("decline "+r.status);
+          toast(t.reqDecl); await loanRefresh();
+        }else if(act==="lend"){
+          const days=loanDueDays(this.dataset.dur||"");
+          const iso=d=>new Date(d).toISOString().slice(0,10);
+          const due=new Date(Date.now()+(3+days)*86400000);
+          const rl=await sbSend("POST","loans",{book_id:this.dataset.bid,request_id:this.dataset.rid,borrower_id:this.dataset.req,lender_id:SESS.user.id,started_at:iso(new Date()),due_at:iso(due),status:"active",contact_shared:true,lender_note:null});
+          if(!rl.ok) throw new Error("loan "+rl.status);
+          await sbSend("PATCH","books?id=eq."+this.dataset.bid,{status:"lent",note:loanFmtD(iso(due))});
+          await sbSend("PATCH","loan_requests?id=eq."+this.dataset.rid,{status:"current"});
+          toast(t.reqDone,6000); await loanRefresh();
+        }else if(act==="return"){
+          const r=await sbSend("PATCH","loans?id=eq."+this.dataset.lid,{status:"returned",returned_at:new Date().toISOString().slice(0,10)});
+          if(!r.ok) throw new Error("return "+r.status);
+          await sbSend("PATCH","books?id=eq."+this.dataset.bid,{status:"available",note:null});
+          toast(t.retDone,6000); await loanRefresh();
+        }
+      }catch(e){ this.disabled=false; toast(t.reqErr); }
+    }));
   }
 }
 
@@ -808,6 +857,10 @@ const T = {
 
 Object.assign(T.it,{accTitle:"Il mio account",accIntro:"Lascia la tua email: ti inviamo un link per entrare. Niente password, niente account Google: va bene qualsiasi email.",accSend:"Inviami il link",accSent:"Link inviato! Controlla la tua email (anche nello spam) e clicca sul collegamento per entrare.",accErr:"Invio non riuscito, riprova tra un po'.",accLogout:"Esci",accMine:"I miei libri",accNone:"Non hai ancora offerte né desideri sullo scaffale.",accPend:"\u23f3 in revisione",accLent:"\ud83d\udcd5 in prestito",accAvail:"\u2705 disponibile",accWish:"\u2728 desiderio",accRej:"non approvato",accHi:"Ciao"});
 Object.assign(T.de,{accTitle:"Mein Account",accIntro:"Gib deine E-Mail ein: wir schicken dir einen Link zum Anmelden. Kein Passwort, kein Google-Konto: jede E-Mail funktioniert.",accSend:"Link senden",accSent:"Link gesendet! Pr\u00fcfe dein Postfach (auch den Spam-Ordner) und klicke auf den Link.",accErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",accLogout:"Abmelden",accMine:"Meine B\u00fccher",accNone:"Du hast noch keine Angebote oder W\u00fcnsche im Regal.",accPend:"\u23f3 in Pr\u00fcfung",accLent:"\ud83d\udcd5 verliehen",accAvail:"\u2705 verf\u00fcgbar",accWish:"\u2728 Wunsch",accRej:"abgelehnt",accHi:"Hallo"});
+// ---- i18n prestiti in-app (fase 2) ----
+Object.assign(T.it,{reqTitle:"Richiedi in prestito",reqBtn:"\ud83d\udce8 Richiedi in prestito",reqSend:"Invia la richiesta",reqSent:"Richiesta inviata! Chi ha il libro la vedr\u00e0 nel suo account e ti risponder\u00e0 qui.",reqErr:"Invio non riuscito, riprova tra un po'.",reqOwn:"Questo libro risulta tuo: non puoi richiederlo in prestito.",secReq:"Richieste per i tuoi libri",secReqNone:"Nessuna richiesta in attesa.",secLoans:"Prestiti attivi",loansNone:"Nessun prestito in corso.",due:"fino al",retBtn:"\ud83d\udcd5 Segna restituito",retDone:"Restituito! Il libro \u00e8 di nuovo disponibile: grazie.",reqYes:"\u2705 Presto",reqNo:"Non adesso",reqDone:"Prestito registrato! Ora vedete i rispettivi contatti qui sotto.",reqDecl:"Risposta inviata: il libro resta sullo scaffale.",secMine:"Le tue richieste",statW:"\u23f3 in attesa di risposta",statD:"non adesso"});
+Object.assign(T.de,{reqTitle:"Ausleihen anfragen",reqBtn:"\ud83d\udce8 Ausleihen anfragen",reqSend:"Anfrage senden",reqSent:"Anfrage gesendet! Die Person mit dem Buch sieht sie in ihrem Konto und antwortet dir hier.",reqErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",reqOwn:"Dieses Buch scheint deins zu sein: du kannst es nicht selbst ausleihen.",secReq:"Anfragen zu deinen B\u00fcchern",secReqNone:"Keine offenen Anfragen.",secLoans:"Aktive Ausleihen",loansNone:"Keine laufende Ausleihe.",due:"bis zum",retBtn:"\ud83d\udcd5 Als zur\u00fcckgegeben markieren",retDone:"Zur\u00fcckgegeben! Das Buch ist wieder verf\u00fcgbar: danke.",reqYes:"\u2705 Verleihen",reqNo:"Nicht jetzt",reqDone:"Ausleihe registriert! Ihr seht jetzt unten die jeweiligen Kontakte.",reqDecl:"Antwort gesendet: das Buch bleibt im Regal.",secMine:"Deine Anfragen",statW:"\u23f3 wartet auf Antwort",statD:"nicht jetzt"});
+Object.assign(T.en,{reqTitle:"Request to borrow",reqBtn:"\ud83d\udce8 Request to borrow",reqSend:"Send the request",reqSent:"Request sent! The person who has the book will see it in their account and answer here.",reqErr:"Could not send, please try again later.",reqOwn:"This book seems to be yours: you can't borrow your own book.",secReq:"Requests for your books",secReqNone:"No pending requests.",secLoans:"Active loans",loansNone:"No loan in progress.",due:"until",retBtn:"\ud83d\udcd5 Mark returned",retDone:"Returned! The book is available again: thank you.",reqYes:"\u2705 Lend it",reqNo:"Not now",reqDone:"Loan registered! You can now see each other's contacts below.",reqDecl:"Answer sent: the book stays on the shelf.",secMine:"Your requests",statW:"\u23f3 waiting for an answer",statD:"not now"});
 Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will send you a link to sign in. No password, no Google account: any email works.",accSend:"Send me the link",accSent:"Link sent! Check your inbox (including spam) and click the link to sign in.",accErr:"Could not send the link, please try again later.",accLogout:"Sign out",accMine:"My books",accNone:"You have no offers or wishes on the shelf yet.",accPend:"\u23f3 under review",accLent:"\ud83d\udcd5 on loan",accAvail:"\u2705 available",accWish:"\u2728 wish",accRej:"not approved",accHi:"Hi"});
 Object.assign(T.it,{fTitleO:"Offri un libro",fTitleW:"Cerco un libro",fLogin:"Per offrire o cercare un libro, entra col tuo account: basta la tua email.",fLblTitle:"Titolo *",fLblAuthor:"Autore",fLblIsbn:"ISBN (facoltativo)",fIsbnHint:"Inquadra il codice a barre col telefono e incollalo, o copialo dal retro del libro: attenzione a non saltare cifre.",fIsbnBad:"ISBN non valido: servono da 9 a 17 caratteri tra cifre, trattini e spazi.",fLblLang:"Lingua del libro",fOther:"Altra lingua\u2026",fOtherPh:"es. polacco",fLblAge:"Et\u00e0",fAd:"Adulti",fLblKiez:"Kiez",fMark:"Prima di prestarlo, segna il libro con le tue iniziali o un piccolo adesivo: chi lo riceve sapr\u00e0 sempre a chi restituirlo.",fLblKind:"Che tipo di desiderio \u00e8?",fKindT:"Un libro preciso",fKindS:"Qualcosa di simile",fKindTh:"Un tema",fLblWhat:"Cosa cerchi *",fWhatHint:"Scrivi il libro o il tema che cerchi; per i suggerimenti simili indica un autore o un titolo che ti piace.",fLblLikes:"Autore o libro che ti piace",fLikesPh:"es. Elena Ferrante",fLblDesc:"Dettagli (facoltativo)",fSend:"Invia",fSent:"Inviato! \u00c8 in revisione: lo trovi nella sezione \u23f3 I miei libri, e sar\u00e0 sullo scaffale appena approvato.",fErr:"Invio non riuscito, riprova tra un po'.",fReq:"Serve almeno il titolo."});
 Object.assign(T.de,{fTitleO:"Ein Buch anbieten",fTitleW:"Ein Buch suchen",fLogin:"Um ein Buch anzubieten oder zu suchen, melde dich an: deine E-Mail gen\u00fcgt.",fLblTitle:"Titel *",fLblAuthor:"Autor/in",fLblIsbn:"ISBN (optional)",fIsbnHint:"Scanne den Barcode mit dem Handy und f\u00fcge ihn ein, oder tippe ihn vom Buchr\u00fccken ab. Achte darauf, keine Ziffer zu \u00fcbersehen.",fIsbnBad:"Ung\u00fcltige ISBN: 9 bis 17 Zeichen aus Ziffern, Bindestrichen und Leerzeichen.",fLblLang:"Sprache des Buches",fOther:"Andere Sprache\u2026",fOtherPh:"z. B. Polnisch",fLblAge:"Alter",fAd:"Erwachsene",fLblKiez:"Kiez",fMark:"Markiere das Buch vor dem Verleihen mit deinen Initialen oder einem kleinen Aufkleber: so wei\u00df immer, wem es zur\u00fcckzugeben ist.",fLblKind:"Was suchst du?",fKindT:"Ein bestimmtes Buch",fKindS:"Etwas \u00c4hnliches",fKindTh:"Ein Thema",fLblWhat:"Wonach suchst du *",fWhatHint:"Beschreibe das Buch oder Thema; bei \u00e4hnlichen B\u00fcchern nenne eine Autorin oder einen Titel, den du magst.",fLblLikes:"Autor/in oder Buch, das dir gef\u00e4llt",fLikesPh:"z. B. Elena Ferrante",fLblDesc:"Details (optional)",fSend:"Senden",fSent:"Gesendet! In Pr\u00fcfung: du findest es unter \u23f3 Meine B\u00fccher, und es kommt ins Regal, sobald es freigegeben ist.",fErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",fReq:"Bitte mindestens den Titel angeben."});
@@ -990,12 +1043,35 @@ function openSheet(b){
     `<div class="downer">${owner}</div>`+
     (b.desc?`<div class="ddesc">${esc(b.desc)}</div>`:"")+
     (b.type!=="wish"?(b.status==="lent"?`<div class="dnote lentn">${t.stateLent} <b>${esc(b.note||"—")}</b></div>`:`<div class="dnote">${t.stateAvail}</div>`):"")+
+    (b.type!=="wish"&&b.status!=="lent"&&b.dbid&&SESS&&SESS.user&&SESS.user.id?`<button class="contact offer" onclick="loanReqSheet(BOOKS[${BOOKS.indexOf(b)}])">${t.reqBtn}</button>`:"")+
     `<button class="contact ${b.type==="wish"?"wishc":"offer"}" onclick="contactSheet(BOOKS[${BOOKS.indexOf(b)}])">${b.type==="wish"?t.askWish:t.askOffer}</button>`+
     `<div class="dfoot">${t.contactNote}</div>`;
   $("overlay").style.display="flex";
   $("sheetClose").addEventListener("click",closeSheet);
 }
 function closeSheet(){ $("overlay").style.display="none"; }
+function loanReqSheet(b){ // fase 2: richiesta di prestito in-app
+  const t=T[S.lang];
+  $("sheet").innerHTML=
+    `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
+    `<div class="dtitle">${t.reqTitle}</div>`+
+    `<div class="downer">${esc(b.title)}${b.author&&b.author!=="—"?" · "+esc(b.author):""}</div>`+
+    `<div class="durLbl" style="margin:.6rem 0 .2rem">${t.dLabel}</div>`+
+    `<select id="durSel" class="ctl" style="width:100%"><option value="">${t.dDef}</option>${t.dOpts.map((o,i)=>`<option value="${i}">${o}</option>`).join("")}</select>`+
+    `<button class="contact offer" id="reqGo" style="margin-top:1rem">${t.reqSend}</button>`+
+    `<div class="dfoot">${t.contactNote}</div>`;
+  $("overlay").style.display="flex";
+  $("reqGo").addEventListener("click",async function(){
+    this.disabled=true;
+    const dur=$("durSel").value;
+    try{
+      if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); }
+      const r=await sbSend("POST","loan_requests",{book_id:b.dbid,requester_id:SESS.user.id,duration:dur===""?null:t.dOpts[+dur],status:"waiting"});
+      if(!r.ok){ if(r.status===400||r.status===403){ toast(t.reqOwn); closeSheet(); return; } throw new Error("post "+r.status); }
+      toast(t.reqSent,6000); closeSheet();
+    }catch(e){ this.disabled=false; toast(t.reqErr); }
+  });
+}
 function contactSheet(b){
   const t=T[S.lang];
   CURB=b;
