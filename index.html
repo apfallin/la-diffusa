@@ -331,7 +331,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 4 (collaudo)">b4</div>
+<div class="bmark" title="build 5 (collaudo)">b5</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span></div>
@@ -587,7 +587,7 @@ async function acctSheet(retried){
           await sbSend("PATCH","loan_requests?id=eq."+this.dataset.rid,{status:"current"});
           toast(t.reqDone,6000); await loanRefresh();
         }else if(act==="return"){
-          if(!this.dataset.armed){ this.dataset.armed="1"; const lbl=this.textContent; this.textContent=t.retConfirm; this.classList.add("no"); setTimeout(()=>{ if(this.isConnected){ this.dataset.armed=""; this.textContent=lbl; this.classList.remove("no"); } },6000); return; }
+          if(!this.dataset.armed){ this.disabled=false; this.dataset.armed="1"; const lbl=this.textContent; this.textContent=t.retConfirm; this.classList.add("no"); setTimeout(()=>{ if(this.isConnected){ this.disabled=false; this.dataset.armed=""; this.textContent=lbl; this.classList.remove("no"); } },6000); return; }
           const r=await sbSend("PATCH","loans?id=eq."+this.dataset.lid,{status:"returned",returned_at:new Date().toISOString().slice(0,10)});
           if(!r.ok) throw new Error("return "+r.status);
           await sbSend("PATCH","books?id=eq."+this.dataset.bid,{status:"available",note:null});
