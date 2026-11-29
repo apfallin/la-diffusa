@@ -76,6 +76,11 @@
   .mrow{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.45rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
   .mrow:last-of-type{border-bottom:none}
   .mstat{font-size:.7rem;color:var(--mut);flex-shrink:0;text-align:right}
+  .flbl{font-size:.8rem;color:var(--mut);margin:.65rem 0 .15rem;display:block}
+  .fin{width:100%;font-size:1rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
+  .fsel{width:100%;font-size:1rem;padding:.55rem .45rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
+  .fhint{font-size:.72rem;color:var(--mut);margin:.2rem 0 0}
+  .fnote{font-size:.72rem;color:var(--mut);border-left:3px solid var(--line);padding:.4rem .6rem;margin:.8rem 0 0;border-radius:0 .4rem .4rem 0}
   @media (max-width:26rem){ /* schermi stretti: logo più piccolo, così toprow non va mai a capo */
     .logo{font-size:1.15rem}
     .logo .mark{font-size:1rem}
@@ -344,10 +349,10 @@
 
 <div class="main">
 <section class="actions">
-  <a class="abtn offer" id="btnOffer" href="https://forms.gle/Cqr6PZbuuhggfACp8" target="_blank" rel="noopener">
+  <a class="abtn offer" id="btnOffer" href="#" role="button">
     <span class="big">📚</span><span id="lblOffer"></span><span class="sub" id="subOffer"></span>
   </a>
-  <a class="abtn wishb" id="btnWish" href="https://forms.gle/Cqr6PZbuuhggfACp8" target="_blank" rel="noopener">
+  <a class="abtn wishb" id="btnWish" href="#" role="button">
     <span class="big">✨</span><span id="lblWish"></span><span class="sub" id="subWish"></span>
   </a>
 </section>
@@ -439,7 +444,7 @@ const SITE_INFO = "ladiffusa.fjkrx@passinbox.com"; // contatto gestore nel foote
 const SB_URL = "https://fnyljbouqpufhhhrkdgm.supabase.co";
 const SB_KEY = "sb_publishable_y0Gh6T0L4_HQZNhdxZKXzw_iy2rYqXF";
 function sbMapOffer(r){ return {title:r.title,author:r.author||"",isbn:r.isbn||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"offer",status:r.status==="lent"?"lent":"ok",genre:r.genre||"fiction",desc:r.description||"",coverUrl:r.cover_url||"",cover:r.cover||"#7c6a58",coverId:r.cover_id||"",note:r.note||"",added:r.added||"",dbid:r.id}; }
-function sbMapWish(r){ return {title:r.title,author:"",kind:r.kind==="similar"?"similar":r.kind==="topic"?"theme":"title",likes:r.likes||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"wish",genre:r.genre||"fiction",desc:r.description||"",cover:"#111827",added:String(r.created_at||"").slice(0,10),dbid:r.id}; }
+function sbMapWish(r){ return {title:r.title,author:"",kind:r.kind==="similar"?"similar":(r.kind==="topic"||r.kind==="theme")?"theme":"title",likes:r.likes||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"wish",genre:r.genre||"fiction",desc:r.description||"",cover:"#111827",added:String(r.created_at||"").slice(0,10),dbid:r.id}; }
 async function sbLoad(){
   try{
     const h = {apikey:SB_KEY, Authorization:"Bearer "+SB_KEY};
@@ -525,6 +530,66 @@ async function acctSheet(){
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); closeSheet(); toast(t.accTitle+" \u2714"); });
   }
+}
+
+// ---- form in-app: offri / cerca un libro (fase 2) ----
+// L'insert va nel database con moderation=pending: Andrea lo vede in coda, verifica e approva; solo approved entra nella vista pubblica.
+const AGE_OPTS=[["0-3","0-3"],["3-6","3-6"],["6-9","6-9"],["9-12","9-12"],["teen","12+"],["adult","AD"]];
+function flbl(txt){ return `<label class="flbl">${txt}</label>`; }
+function fsel(id,opts){ return `<select class="fsel" id="${id}">${opts}</select>`; }
+function offerSheet(kind){
+  const t=T[S.lang];
+  $("sheet").innerHTML=
+    `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
+    `<div class="dtitle">${kind==="offer"?t.fTitleO:t.fTitleW}</div>`;
+  const langOpts=BOOKLANGS.map(l=>`<option>${l}</option>`).join("")+`<option value="__other">${t.fOther}</option>`;
+  const ageOpts=AGE_OPTS.map(a=>`<option value="${a[0]}">${a[1]==="AD"?t.fAd:a[1]}</option>`).join("");
+  const kiezOpts=KIEZE.map(k=>`<option${k==="Moabit"?" selected":""}>${k}</option>`).join("");
+  let html="";
+  if(kind==="offer"){
+    html+=
+      flbl(t.fLblTitle)+`<input class="fin" id="fT" type="text" maxlength="200">`+
+      flbl(t.fLblAuthor)+`<input class="fin" id="fA" type="text" maxlength="200">`+
+      flbl(t.fLblIsbn)+`<input class="fin" id="fI" type="text" inputmode="numeric" autocomplete="off" maxlength="17">`+
+      `<div class="fhint">${t.fIsbnHint}</div>`+
+      flbl(t.fLblLang)+fsel("fL",langOpts)+
+      `<input class="fin" id="fLo" type="text" maxlength="40" placeholder="${t.fOtherPh}" style="display:none;margin-top:.3rem">`+
+      flbl(t.fLblAge)+fsel("fG",ageOpts)+
+      flbl(t.fLblKiez)+fsel("fK",kiezOpts)+
+      `<div class="fnote">${t.fMark}</div>`;
+  }else{
+    html+=
+      flbl(t.fLblKind)+fsel("fWk",`<option value="exact">${t.fKindT}</option><option value="similar">${t.fKindS}</option><option value="theme">${t.fKindTh}</option>`)+
+      flbl(t.fLblWhat)+`<input class="fin" id="fT" type="text" maxlength="200">`+
+      `<div class="fhint">${t.fWhatHint}</div>`+
+      flbl(t.fLblLikes)+`<input class="fin" id="fA" type="text" maxlength="200" placeholder="${t.fLikesPh}">`+
+      flbl(t.fLblDesc)+`<input class="fin" id="fD" type="text" maxlength="300">`+
+      flbl(t.fLblLang)+fsel("fL",langOpts)+
+      `<input class="fin" id="fLo" type="text" maxlength="40" placeholder="${t.fOtherPh}" style="display:none;margin-top:.3rem">`+
+      flbl(t.fLblAge)+fsel("fG",ageOpts)+
+      flbl(t.fLblKiez)+fsel("fK",kiezOpts);
+  }
+  $("sheet").innerHTML+=html+`<button class="contact offer" id="fGo" style="margin-top:1rem">${t.fSend}</button>`;
+  $("overlay").style.display="flex";
+  $("fL").addEventListener("change",e=>{ const o=$("fLo"); if(o) o.style.display=e.target.value==="__other"?"block":"none"; });
+  $("fGo").addEventListener("click",async function(){
+    const title=$("fT").value.trim();
+    if(!title){ $("fT").focus(); toast(t.fReq); return; }
+    const isbn=kind==="offer"?$("fI").value.trim():"";
+    if(isbn && !/^[0-9][0-9 Xx-]{8,16}$/.test(isbn)){ $("fI").focus(); toast(t.fIsbnBad); return; }
+    let lang=$("fL").value;
+    if(lang==="__other"){ lang=$("fLo").value.trim(); if(!lang){ $("fLo").focus(); toast(t.fReq); return; } }
+    const age=$("fG").value, kiez=$("fK").value;
+    $("fGo").disabled=true;
+    try{
+      const body=kind==="offer"
+        ? {owner_id:SESS.user.id,title:title,author:$("fA").value.trim()||null,isbn:isbn||null,language:lang,age_group:age,kiez:kiez,moderation:"pending",status:"available",added:new Date().toISOString().slice(0,10)}
+        : {owner_id:SESS.user.id,title:title,kind:$("fWk").value,likes:$("fA").value.trim()||null,description:$("fD").value.trim()||null,language:lang,age_group:age,kiez:kiez,moderation:"pending"};
+      const r=await fetch(SB_URL+"/rest/v1/"+(kind==="offer"?"books":"wishes"),{method:"POST",headers:sbHeaders(SESS.access_token),body:JSON.stringify(body)});
+      if(!r.ok) throw new Error("post "+r.status);
+      toast(t.fSent,6000); closeSheet();
+    }catch(e){ $("fGo").disabled=false; toast(t.fErr); }
+  });
 }
 
 // ============ UI STRINGS ============
@@ -729,6 +794,9 @@ const T = {
 Object.assign(T.it,{accTitle:"Il mio account",accIntro:"Lascia la tua email: ti inviamo un link per entrare. Niente password, niente account Google: va bene qualsiasi email.",accSend:"Inviami il link",accSent:"Link inviato! Controlla la tua email (anche nello spam) e clicca sul collegamento per entrare.",accErr:"Invio non riuscito, riprova tra un po'.",accLogout:"Esci",accMine:"I miei libri",accNone:"Non hai ancora offerte né desideri sullo scaffale.",accPend:"\u23f3 in revisione",accLent:"\ud83d\udcd5 in prestito",accAvail:"\u2705 disponibile",accWish:"\u2728 desiderio",accRej:"non approvato",accHi:"Ciao"});
 Object.assign(T.de,{accTitle:"Mein Account",accIntro:"Gib deine E-Mail ein: wir schicken dir einen Link zum Anmelden. Kein Passwort, kein Google-Konto: jede E-Mail funktioniert.",accSend:"Link senden",accSent:"Link gesendet! Pr\u00fcfe dein Postfach (auch den Spam-Ordner) und klicke auf den Link.",accErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",accLogout:"Abmelden",accMine:"Meine B\u00fccher",accNone:"Du hast noch keine Angebote oder W\u00fcnsche im Regal.",accPend:"\u23f3 in Pr\u00fcfung",accLent:"\ud83d\udcd5 verliehen",accAvail:"\u2705 verf\u00fcgbar",accWish:"\u2728 Wunsch",accRej:"abgelehnt",accHi:"Hallo"});
 Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will send you a link to sign in. No password, no Google account: any email works.",accSend:"Send me the link",accSent:"Link sent! Check your inbox (including spam) and click the link to sign in.",accErr:"Could not send the link, please try again later.",accLogout:"Sign out",accMine:"My books",accNone:"You have no offers or wishes on the shelf yet.",accPend:"\u23f3 under review",accLent:"\ud83d\udcd5 on loan",accAvail:"\u2705 available",accWish:"\u2728 wish",accRej:"not approved",accHi:"Hi"});
+Object.assign(T.it,{fTitleO:"Offri un libro",fTitleW:"Cerco un libro",fLogin:"Per offrire o cercare un libro, entra col tuo account: basta la tua email.",fLblTitle:"Titolo *",fLblAuthor:"Autore",fLblIsbn:"ISBN (facoltativo)",fIsbnHint:"Inquadra il codice a barre col telefono e incollalo, o copialo dal retro del libro: attenzione a non saltare cifre.",fIsbnBad:"ISBN non valido: servono da 9 a 17 caratteri tra cifre, trattini e spazi.",fLblLang:"Lingua del libro",fOther:"Altra lingua\u2026",fOtherPh:"es. polacco",fLblAge:"Et\u00e0",fAd:"Adulti",fLblKiez:"Kiez",fMark:"Prima di prestarlo, segna il libro con le tue iniziali o un piccolo adesivo: chi lo riceve sapr\u00e0 sempre a chi restituirlo.",fLblKind:"Che tipo di desiderio \u00e8?",fKindT:"Un libro preciso",fKindS:"Qualcosa di simile",fKindTh:"Un tema",fLblWhat:"Cosa cerchi *",fWhatHint:"Scrivi il libro o il tema che cerchi; per i suggerimenti simili indica un autore o un titolo che ti piace.",fLblLikes:"Autore o libro che ti piace",fLikesPh:"es. Elena Ferrante",fLblDesc:"Dettagli (facoltativo)",fSend:"Invia",fSent:"Inviato! \u00c8 in revisione: lo trovi nella sezione \u23f3 I miei libri, e sar\u00e0 sullo scaffale appena approvato.",fErr:"Invio non riuscito, riprova tra un po'.",fReq:"Serve almeno il titolo."});
+Object.assign(T.de,{fTitleO:"Ein Buch anbieten",fTitleW:"Ein Buch suchen",fLogin:"Um ein Buch anzubieten oder zu suchen, melde dich an: deine E-Mail gen\u00fcgt.",fLblTitle:"Titel *",fLblAuthor:"Autor/in",fLblIsbn:"ISBN (optional)",fIsbnHint:"Scanne den Barcode mit dem Handy und f\u00fcge ihn ein, oder tippe ihn vom Buchr\u00fccken ab. Achte darauf, keine Ziffer zu \u00fcbersehen.",fIsbnBad:"Ung\u00fcltige ISBN: 9 bis 17 Zeichen aus Ziffern, Bindestrichen und Leerzeichen.",fLblLang:"Sprache des Buches",fOther:"Andere Sprache\u2026",fOtherPh:"z. B. Polnisch",fLblAge:"Alter",fAd:"Erwachsene",fLblKiez:"Kiez",fMark:"Markiere das Buch vor dem Verleihen mit deinen Initialen oder einem kleinen Aufkleber: so wei\u00df immer, wem es zur\u00fcckzugeben ist.",fLblKind:"Was suchst du?",fKindT:"Ein bestimmtes Buch",fKindS:"Etwas \u00c4hnliches",fKindTh:"Ein Thema",fLblWhat:"Wonach suchst du *",fWhatHint:"Beschreibe das Buch oder Thema; bei \u00e4hnlichen B\u00fcchern nenne eine Autorin oder einen Titel, den du magst.",fLblLikes:"Autor/in oder Buch, das dir gef\u00e4llt",fLikesPh:"z. B. Elena Ferrante",fLblDesc:"Details (optional)",fSend:"Senden",fSent:"Gesendet! In Pr\u00fcfung: du findest es unter \u23f3 Meine B\u00fccher, und es kommt ins Regal, sobald es freigegeben ist.",fErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",fReq:"Bitte mindestens den Titel angeben."});
+Object.assign(T.en,{fTitleO:"Offer a book",fTitleW:"Looking for a book",fLogin:"To offer or look for a book, sign in: your email is enough.",fLblTitle:"Title *",fLblAuthor:"Author",fLblIsbn:"ISBN (optional)",fIsbnHint:"Scan the barcode with your phone and paste it, or copy it from the back of the book: careful not to skip a digit.",fIsbnBad:"Invalid ISBN: 9 to 17 characters of digits, hyphens and spaces.",fLblLang:"Book language",fOther:"Other language\u2026",fOtherPh:"e.g. Polish",fLblAge:"Age",fAd:"Adults",fLblKiez:"Kiez",fMark:"Before lending it, mark the book with your initials or a small sticker: whoever receives it will always know who to return it to.",fLblKind:"What are you looking for?",fKindT:"A specific book",fKindS:"Something similar",fKindTh:"A topic",fLblWhat:"What are you looking for *",fWhatHint:"Describe the book or topic you seek; for similar-book suggestions, name an author or title you like.",fLblLikes:"Author or book you like",fLikesPh:"e.g. Elena Ferrante",fLblDesc:"Details (optional)",fSend:"Send",fSent:"Sent! It is under review: you will find it under \u23f3 My books, and it will be on the shelf once approved.",fErr:"Could not send, please try again later.",fReq:"Please enter at least the title."});
 
 // ============ STATE ============
 const store = (()=>{ try { return window.localStorage; } catch(e){ return {getItem:()=>null,setItem:()=>{}}; } })();
@@ -936,7 +1004,7 @@ function contactSheet(b){
   if(mb) mb.addEventListener("click",()=>{ MAILTS=Date.now(); setTimeout(()=>toast(T[S.lang].mailSent,20000),2500); });
 }
 let MAILTS=0, FORMTS=0;
-["btnOffer","btnWish"].forEach(id=>{ const el=$(id); if(el){ if(PAUSED){ el.removeAttribute("href"); el.removeAttribute("target"); el.addEventListener("click",e=>{ e.preventDefault(); toast(T[S.lang].pausedMsg,20000); }); } else el.addEventListener("click",()=>{ FORMTS=Date.now(); toast(T[S.lang].formSent,20000); }); } });
+["btnOffer","btnWish"].forEach(id=>{ const el=$(id); if(el){ el.removeAttribute("href"); el.removeAttribute("target"); el.addEventListener("click",e=>{ e.preventDefault(); if(!SESS||!SESS.user||!SESS.user.id){ toast(T[S.lang].fLogin,6000); acctSheet(); return; } offerSheet(id==="btnOffer"?"offer":"wish"); }); } }); // fase 2: form in-app (il flusso prestito-email resta in pausa finch\u00e9 PAUSED=true)
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState!=="visible")return;
   const t=T[S.lang];
