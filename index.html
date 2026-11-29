@@ -478,8 +478,19 @@ async function sbExchange(code){
   const r=await fetch(SB_URL+"/auth/v1/token?grant_type=pkce",{method:"POST",headers:sbHeaders(),body:JSON.stringify({auth_code:code,code_verifier:vrf})});
   if(!r.ok) throw new Error("pkce "+r.status);
   const j=await r.json();
-  sbSaveSession({access_token:j.access_token,expires_at:Date.now()+((j.expires_in||3600)*1000),user:{id:j.user.id,email:j.user.email}});
+  sbSaveSession({access_token:j.access_token,refresh_token:j.refresh_token||null,expires_at:Date.now()+((j.expires_in||3600)*1000),user:{id:j.user.id,email:j.user.email}});
   try{ store.removeItem("bb-pkce"); }catch(e){}
+}
+async function sbRefresh(){ // passo 2: refresh token per sessioni oltre l'ora
+  const s=sbLoadSession();
+  if(!s||!s.refresh_token) return false;
+  try{
+    const r=await fetch(SB_URL+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:sbHeaders(),body:JSON.stringify({refresh_token:s.refresh_token})});
+    if(!r.ok) return false;
+    const j=await r.json();
+    sbSaveSession({access_token:j.access_token,refresh_token:j.refresh_token||s.refresh_token,expires_at:Date.now()+((j.expires_in||3600)*1000),user:{id:(j.user&&j.user.id)||s.user.id,email:(j.user&&j.user.email)||s.user.email}});
+    SESS=sbLoadSession(); return true;
+  }catch(e){ return false; }
 }
 async function sbLogout(){
   const s=sbLoadSession();
@@ -490,9 +501,10 @@ async function sbBoot(){
   const q=new URLSearchParams(location.search);
   if(q.get("code")){ try{ await sbExchange(q.get("code")); history.replaceState(null,"",location.pathname); }catch(e){} }
   SESS=sbLoadSession();
-  if(!SESS || !SESS.expires_at || Date.now()>SESS.expires_at){ SESS=null; sbClearSession(); }
+  if(!SESS||!SESS.expires_at){ SESS=null; }
+  else if(Date.now()>SESS.expires_at){ if(!(await sbRefresh())){ SESS=null; sbClearSession(); } }
 }
-async function acctSheet(){
+async function acctSheet(retried){
   const t=T[S.lang];
   $("sheet").innerHTML=
     `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
@@ -511,6 +523,8 @@ async function acctSheet(){
       catch(e){ $("acctGo").disabled=false; toast(t.accErr); }
     });
   }else{
+    if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); } // token in scadenza: refresh proattivo
+    if(!SESS||!SESS.user||!SESS.access_token){ sbClearSession(); toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
     const h=sbHeaders(SESS.access_token);
     const st={b:"?",w:"?",p:"?"};
     const [bs,ws,pr]=await Promise.all([
@@ -518,7 +532,7 @@ async function acctSheet(){
       fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.w=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.w="ERR";return [];}),
       fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+encodeURIComponent(SESS.user.id),{headers:h}).then(r=>{st.p=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];})
     ]);
-    if(st.b==="401"||st.p==="401"){ sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
+    if(st.b==="401"||st.p==="401"){ if(!retried&&await sbRefresh()){ acctSheet(true); return; } sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
     const nick=(pr&&pr[0]&&pr[0].pseudonym)||"";
     const stat=b=> b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej : b.status==="lent"?t.accLent : b.status==="paused"?t.accAvail : t.accAvail;
     const rows=bs.map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}</span></div>`)
@@ -582,6 +596,7 @@ function offerSheet(kind){
     const age=$("fG").value, kiez=$("fK").value;
     $("fGo").disabled=true;
     try{
+      if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); } // token in scadenza: refresh prima dell'invio
       const body=kind==="offer"
         ? {owner_id:SESS.user.id,title:title,author:$("fA").value.trim()||null,isbn:isbn||null,language:lang,age_group:age,kiez:kiez,moderation:"pending",status:"available",added:new Date().toISOString().slice(0,10)}
         : {owner_id:SESS.user.id,title:title,kind:$("fWk").value,likes:$("fA").value.trim()||null,description:$("fD").value.trim()||null,language:lang,age_group:age,kiez:kiez,moderation:"pending"};
