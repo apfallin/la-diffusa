@@ -331,7 +331,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 21 (rifiuto: nuovo motivo Fuori zona — per ora si accettano libri solo a Moabit)">b21</div>
+<div class="bmark" title="build 22 (log verifica: pseudonimo + email mascherata di chi propone, regola recidivi anti-troll)">b22</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span></div>
@@ -612,7 +612,8 @@ async function acctSheet(retried){
               const when=String(x.added||x.created_at||"").slice(0,10);
               const head=x.tbl==="books" ? "#"+(i+1)+" [LIBRO] «"+(x.title||"")+"»"+(x.author?" — "+x.author:"") : "#"+(i+1)+" [DESIDERIO · "+(x.kind||"?")+"] «"+(x.title||"")+"»"+(x.likes?" — cerca come: "+x.likes:"");
               const meta=[x.isbn?"ISBN "+x.isbn:"", x.language?"Lingua "+x.language:"", x.age_group?"Fascia "+x.age_group:"", x.kiez?"Kiez "+x.kiez:"", x.genre?"Genere "+x.genre:"", when].filter(Boolean).join(" | ");
-              return head+"\n  "+meta+(x.description?"\n  Descrizione: "+x.description:"");
+              const maskMail=c=>{ const p=String(c||"").split("@"); return p.length===2&&p[0]?p[0].slice(0,2)+"***@"+p[1]:"email n/d"; };
+              return head+"\n  "+meta+(x.description?"\n  Descrizione: "+x.description:"")+"\n  Proposto da: "+(x.owner_pseudo||"?")+" · "+maskMail(x.owner_contact);
             }).join("\n\n");
           modLogFn=modLog; // il listener si aggancia DOPO il render (il pulsante esiste solo nel DOM inserito sotto)
         }
