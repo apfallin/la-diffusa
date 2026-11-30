@@ -227,8 +227,6 @@
   .sheet .contact.offer{background:var(--green);color:#fff}
   .sheet .contact.wishc{background:var(--terra);color:#fff}
   .sheet .dfoot{margin-top:.5rem;text-align:center;font-size:.7rem;color:var(--mut)}
-  .sheet .pauseNote{margin-top:.7rem;padding:.8rem .9rem;background:var(--terrabg);border:1px solid var(--terraline);border-left:4px solid var(--terra);border-radius:.7rem;font-size:.9rem;font-weight:600;line-height:1.5;color:var(--ink);text-align:left}
-  .sheet .cmsg{width:100%;box-sizing:border-box;margin-top:.7rem;border:1px solid var(--line);border-radius:.65rem;padding:.7rem;font-size:1rem;font-family:inherit;background:var(--paper);color:var(--ink);resize:none}
   .sheet .durLbl{display:block;margin-top:.6rem;font-size:.75rem;color:var(--mut)}
   .sheet select.ctl{width:100%;margin:.3rem 0 .1rem}
   .sheet .contact.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);margin-top:.5rem}
@@ -331,7 +329,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 14 (bottoni pausa/ritira)">b14</div>
+<div class="bmark" title="build 15 (via flusso email, moderazione in-app)">b15</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span></div>
@@ -439,8 +437,6 @@ const BOOKS = [
 const KIEZE = ["Mitte","Neukölln","Kreuzberg","Friedrichshain","Pankow","Wedding","Schöneberg","Moabit"];
 const BOOKLANGS = ["Italiano","English","Français"]; // NO Deutsch: la lingua del luogo la coprono le biblioteche VBB — il concetto del sito sono i libri in ALTRE lingue
 const GENRES = ["fiction","mystery","sff","comics","poetry","nonfiction","history"];
-const SITE_CONTACT = "6btksjfx@anonaddy.me"; // alias email pubblico del sito
-const PAUSED = true; // 3 Nov 2026: pausa tecnica (casella del gestore non raggiungibile) - form e richieste email disattivati. Rimettere a false per riattivare.
 const SITE_INFO = "ladiffusa.fjkrx@passinbox.com"; // contatto gestore nel footer/Impressum
 
 // ============ SUPABASE (passo 2, fase 1) ============
@@ -448,6 +444,7 @@ const SITE_INFO = "ladiffusa.fjkrx@passinbox.com"; // contatto gestore nel foote
 // Chiavi PUBBLICHE per progetto: la privacy reale e' la Row Level Security del database.
 const SB_URL = "https://fnyljbouqpufhhhrkdgm.supabase.co";
 const SB_KEY = "sb_publishable_y0Gh6T0L4_HQZNhdxZKXzw_iy2rYqXF";
+const ADMIN_ID = "7b8b04a0-a0cc-4411-a043-4483682e19df"; // account admin di Andrea: vede la coda di moderazione (l'Edge Function "moderate" verifica comunque il JWT, qui è solo per mostrare la sezione)
 function sbMapOffer(r){ return {title:r.title,author:r.author||"",isbn:r.isbn||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"offer",status:r.status==="lent"?"lent":"ok",genre:r.genre||"fiction",desc:r.description||"",coverUrl:r.cover_url||"",cover:r.cover||"#7c6a58",coverId:r.cover_id||"",note:r.note||"",added:r.added||"",dbid:r.id}; }
 function sbMapWish(r){ return {title:r.title,author:"",kind:r.kind==="similar"?"similar":(r.kind==="topic"||r.kind==="theme")?"theme":"title",likes:r.likes||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"wish",genre:r.genre||"fiction",desc:r.description||"",cover:"#111827",added:String(r.created_at||"").slice(0,10),dbid:r.id}; }
 async function sbLoad(){
@@ -562,13 +559,26 @@ async function acctSheet(retried){
     const rqHtml=rq.length?rq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}${q.duration?" · "+esc(q.duration):""}</span><span class="mstat"><button class="pillb yes" data-act="lend" data-rid="${q.id}" data-bid="${q.books.id}" data-req="${q.requester_id}" data-dur="${esc(q.duration||"")}">${t.reqYes}</button> <button class="pillb no" data-act="decline" data-rid="${q.id}">${t.reqNo}</button></span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
     const lnHtml=ln.length?ln.map(l=>{ const other=l.lender_id===SESS.user.id?cp[l.borrower_id]:cp[l.lender_id]; const isL=l.lender_id===SESS.user.id; return `<div class="mrow"><span>📕 ${esc(l.books.title)} · ${esc((other&&other.pseudonym)||"")} ${other&&other.contact_email?"<small>"+esc(other.contact_email)+"</small>":""} · ${t.due} ${loanFmtD(l.due_at)}</span><span class="mstat">${isL?`<button class="pillb yes" data-act="return" data-lid="${l.id}" data-bid="${l.book_id}">${t.retBtn}</button>`:t.accLent}</span></div>`;}).join(""):`<div class="downer">${t.loansNone}</div>`;
     const myqHtml=myq.length?myq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}</span><span class="mstat">${q.status==="waiting"?t.statW:t.statD}</span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
+    let modHtml="";
+    if(SESS.user.id===ADMIN_ID){ // coda di moderazione (solo admin; l'Edge Function ri-verifica il JWT lato server)
+      try{
+        if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); }
+        const mr=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"list"})});
+        if(mr.ok){
+          const mj=await mr.json();
+          const items=(mj.books||[]).map(x=>({id:x.id,title:x.title,author:x.author,tbl:"books",ico:"📖"})).concat((mj.wishes||[]).map(x=>({id:x.id,title:x.title,author:x.author,tbl:"wishes",ico:"✨"})));
+          modHtml=`<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.modTitle}</div>`+
+            (items.length?items.map(x=>`<div class="mrow"><span>${x.ico} ${esc(x.title||"")}${x.author?" · "+esc(x.author):""}</span><span class="mstat"><button class="pillb yes" data-mact="approve" data-tbl="${x.tbl}" data-mid="${x.id}">${t.modApprove}</button> <button class="pillb no" data-mact="reject" data-tbl="${x.tbl}" data-mid="${x.id}">${t.modReject}</button></span></div>`).join(""):`<div class="downer">${t.modNone}</div>`);
+        }
+      }catch(e){ /* silenzioso: la moderazione resta raggiungibile via SQL */ }
+    }
     $("sheet").innerHTML+=
       `<div class="downer">${t.accHi}${nick?", "+esc(nick):""} 👋 <span style="font-size:.72rem;color:var(--mut)">🔒 ${esc(emMask(SESS.user.email))}</span></div>`+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.accMine}</div>`+
       (rows.length?rows.join(""):`<div class="downer">${t.accNone}</div>`)+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secReq}</div>`+rqHtml+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secLoans}</div>`+lnHtml+
-      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secMine}</div>`+myqHtml+
+      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secMine}</div>`+myqHtml+modHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); closeSheet(); toast(t.accTitle+" ✔"); });
     const loanRefresh=async()=>{ await sbLoad(); renderAll(); acctSheet(true); };
@@ -613,6 +623,15 @@ async function acctSheet(retried){
           toast(t.repropDone,6000); await loanRefresh();
         }
       }catch(e){ this.disabled=false; toast(t.reqErr); }
+    }));
+    $("sheet").querySelectorAll("[data-mact]").forEach(btn=>btn.addEventListener("click",async function(){
+      this.disabled=true;
+      try{
+        if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); }
+        const r=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"set",table:this.dataset.tbl,id:this.dataset.mid,moderation:this.dataset.mact==="approve"?"approved":"rejected"})});
+        if(!r.ok) throw new Error("moderate "+r.status);
+        toast(t.modDone); await loanRefresh();
+      }catch(e){ this.disabled=false; toast(t.modErr); }
     }));
   }
 }
@@ -690,9 +709,7 @@ const T = {
       "🌱 Fase iniziale: per ora siamo solo a Moabit — gli altri Kiez di Berlino arrivano presto.",
       "In futuro il progetto cresce: account, database e automazioni ancora più diffuse."],
     howFaq:"Hai altri dubbi? Guarda le domande frequenti, in fondo alla pagina ↓",
-    mailSent:"Se hai inviato l’e-mail preimpostata, il sistema ti manderà conferma entro 24 ore.",
     formSent:"Se hai inviato il form, il tuo libro arriva in catalogo in genere entro un giorno: lo troverai qui.",
-    pausedMsg:"Pausa tecnica: offerte e richieste sono temporaneamente sospese, il servizio riapre presto. Nel frattempo puoi sfogliare lo scaffale!",
     faqTitle:"Domande frequenti",
     faq:[["È gratis?","Sì, è tutto gratuito: uno scambio tra vicini, nessun costo, nessuna registrazione."],
       ["Serve un account?","No: si usa direttamente dal telefono e il sistema mette in contatto le persone."],
@@ -716,34 +733,15 @@ const T = {
     wishOwner:"desiderato da una persona del quartiere",
     empty:"Nessun libro corrisponde ai filtri.",
     favLbl:"❤ Preferiti",favAdd:"Aggiungi ai preferiti",favRem:"Togli dai preferiti",favEmpty:"Nessun preferito ancora: tocca il ♥ su un libro per ritrovarlo qui.",favOn:"❤ Solo i tuoi preferiti",favOff:"Tutti i libri del catalogo",
-    askOffer:"📨 Scrivi a chi lo offre",
-    askWish:"💬 Rispondi a questo desiderio",
     contactNote:"Nessun contatto viene pubblicato sul sito: il tuo messaggio passa dal gestore, che lo inoltra alla persona giusta.",
-    cTitle:"📝 Messaggio per il prestito",
-    cIntro:"Apri l'email già pronta e inviala: il gestore la inoltra e la risposta arriva al tuo indirizzo email — non serve scrivere il tuo contatto.",
-    cMsgOffer:(ti,au,k)=>`Ciao! Vorrei prendere in prestito «${ti}» di ${au} (Kiez: ${k}) — l'ho visto su La Diffusa. Puoi rispondere direttamente a questa email.`,
-    cMsgWish:(ti,k)=>`Ciao! Forse ho il libro che cerchi: «${ti}» (Kiez: ${k}) — l'ho visto su La Diffusa. Puoi rispondere direttamente a questa email.`,
     dLabel:"⏳ Per quanto lo vorresti? (facoltativo)",
     dOpts:["1-2 settimane","Un mese circa","Più di un mese","Flessibile, dipende"],
     dDef:"Da concordare",
-    dLine:(d)=>`Vorrei tenerlo per: ${d} (indicazione non vincolante, tanto per aiutare chi presta).`,
-    dNone:"Durata: da concordare direttamente con chi presta.",
-    dLabelW:"⏳ Per quanto puoi prestarlo? (facoltativo)",
-    dLineW:(d)=>`Posso prestartelo per: ${d} (indicazione non vincolante, poi ci mettiamo d'accordo).`,
-    dNoneW:"Durata: da concordare direttamente tra voi.",
-    cCopy:"📋 Copia il messaggio",cCopied:"✅ Copiato!",cBack:"Torna al libro",
-    cSend:(c)=>`Invia il messaggio a: <b>${c}</b> · È l'indirizzo protetto del progetto: nasconde i contatti privati di tutti — la tua email arriva comunque al gestore.`,
-    cSubj:(ti,b)=>b.isbn?`Prestito «${ti}» (ISBN ${b.isbn}) — La Diffusa`:`Prestito «${ti}» — La Diffusa`,
-    cSendNow:"📨 Apri l'email pronta",
-    cSendSoon:"L'indirizzo email del sito è in arrivo — finché non c'è, il contatto avviene tramite il gestore.",
-    cPriv:"Il tuo contatto resta privato: viene inoltrato solo a chi offre il libro, mai pubblicato.",
-    cPrivW:"Il tuo contatto resta privato: viene inoltrato solo a chi cerca questo libro, mai pubblicato.",
     qrTitle:"Mostra il QR per condividere il sito",
     stateAvail:"✅ Disponibile al prestito",stateLent:"⏳ In prestito fino a",more:"mostra tutto",
     th:{t:"Titolo",a:"Autore",l:"Lingua",k:"Kiez",age:"Per",s:"Stato",o:"Da"},
     vList:"Lista",vTable:"Copertine",dice:"🎲 Libro a sorpresa",diceMsg:"Il dado ha scelto per te",diceHint:"cerca la copertina evidenziata",
     foot:["La Diffusa — libri in prestito tra i Kiez di Berlino.","Prototipo: nessuna registrazione richiesta, il primo contatto passa dal gestore e resta riservato.","Il catalogo va da 0 a 99 anni: ogni libro porta la sua etichetta di età.","Scrivi al gestore: ladiffusa.fjkrx@passinbox.com"],
-    mailFoot:"—\nLa Diffusa · https://apfallin.github.io/la-diffusa/\nServizio comunitario in fase beta: facciamo del nostro meglio, ma prestiti e accordi restano tra le persone, che ne rimangono le uniche responsabili."
   },
   de:{
     tagline:"La Diffusa — das verteilte, internationale Bücherregal Berlins. Die Titel, die die Bibliotheken nicht haben, geliehen unter Nachbarn: der Kiez ist eine Orientierung, keine Grenze.",
@@ -755,9 +753,7 @@ const T = {
       "🌱 Anfangsphase: vorerst nur in Moabit — die anderen Berliner Kieze folgen bald.",
       "In Zukunft wächst das Projekt: Account, Datenbank und noch mehr Automatisierung."],
     howFaq:"Noch Fragen? Schau in die häufigen Fragen, unten auf der Seite ↓",
-    mailSent:"Wenn du die vorausgefüllte E-Mail gesendet hast, sendet dir das System innerhalb von 24 Stunden eine Bestätigung.",
     formSent:"Wenn du das Formular gesendet hast, steht dein Buch in der Regel innerhalb eines Tages im Katalog.",
-    pausedMsg:"Technische Pause: Angebote und Anfragen sind vor\u00fcbergehend ausgesetzt, der Dienst \u00f6ffnet bald wieder. Bis dahin kannst du das Regal durchst\u00f6bern!",
     faqTitle:"Häufige Fragen",
     faq:[["Ist es kostenlos?","Ja, alles kostenlos: ein Austausch zwischen Nachbarn, ohne Kosten, ohne Registrierung."],
       ["Brauche ich ein Konto?","Nein: alles läuft direkt vom Handy, das System stellt den Kontakt her."],
@@ -781,34 +777,15 @@ const T = {
     wishOwner:"gesucht von jemandem aus dem Kiez",
     empty:"Keine Bücher entsprechen den Filtern.",
     favLbl:"❤ Favoriten",favAdd:"Zu Favoriten hinzufügen",favRem:"Aus Favoriten entfernen",favEmpty:"Noch keine Favoriten: tippe das ♥ eines Buches an, um es hier wiederzufinden.",favOn:"❤ Nur deine Favoriten",favOff:"Alle Bücher im Katalog",
-    askOffer:"📨 Schreib dem Anbieter",
-    askWish:"💬 Antworte auf diesen Wunsch",
     contactNote:"Keine Kontaktdaten werden auf der Website veröffentlicht: Deine Nachricht läuft über den Betreiber, der sie an die richtige Person weiterleitet.",
-    cTitle:"📝 Nachricht für die Ausleihe",
-    cIntro:"Öffne die fertige E-Mail und schick sie ab: Der Betreiber leitet sie weiter, die Antwort kommt an deine E-Mail-Adresse — deine Kontaktangabe musst du nicht dazuschreiben.",
-    cMsgOffer:(ti,au,k)=>`Hallo! Ich würde gern «${ti}» von ${au} ausleihen (Kiez: ${k}) — gesehen auf La Diffusa. Du kannst direkt auf diese E-Mail antworten.`,
-    cMsgWish:(ti,k)=>`Hallo! Vielleicht habe ich das Buch, das du suchst: «${ti}» (Kiez: ${k}) — gesehen auf La Diffusa. Du kannst direkt auf diese E-Mail antworten.`,
     dLabel:"⏳ Wie lange würdest du es gern behalten? (optional)",
     dOpts:["1-2 Wochen","Etwa ein Monat","Mehr als ein Monat","Flexibel, kommt drauf an"],
     dDef:"Abzusprechen",
-    dLine:(d)=>`Ich würde es gern so lange behalten: ${d} (unverbindlich, nur damit die verleihende Person weiß, was sie erwartet).`,
-    dNone:"Dauer: direkt mit der verleihenden Person abzusprechen.",
-    dLabelW:"⏳ Wie lange kannst du es verleihen? (optional)",
-    dLineW:(d)=>`Ich kann es dir so lange leihen: ${d} (unverbindlich, wir sprechen uns dann ab).`,
-    dNoneW:"Dauer: direkt zwischen euch abzusprechen.",
-    cCopy:"📋 Nachricht kopieren",cCopied:"✅ Kopiert!",cBack:"Zurück zum Buch",
-    cSend:(c)=>`Schick die Nachricht an: <b>${c}</b> · Es ist die geschützte Projektadresse: Sie schützt die privaten Kontakte aller — deine E-Mail erreicht trotzdem den Betreiber.`,
-    cSubj:(ti,b)=>b.isbn?`Ausleihe «${ti}» (ISBN ${b.isbn}) — La Diffusa`:`Ausleihe «${ti}» — La Diffusa`,
-    cSendNow:"📨 E-Mail fertigstellen",
-    cSendSoon:"Die E-Mail-Adresse der Website kommt bald — bis dahin läuft der Kontakt über den Betreiber.",
-    cPriv:"Deine Kontaktangabe bleibt privat: Sie wird nur an die bietende Person weitergeleitet, nie veröffentlicht.",
-    cPrivW:"Deine Kontaktangabe bleibt privat: Sie wird nur an die suchende Person weitergeleitet, nie veröffentlicht.",
     qrTitle:"Zeige diesen QR-Code, um die Seite zu teilen",
     stateAvail:"✅ Verfügbar zum Verleihen",stateLent:"⏳ Ausgeliehen bis",more:"mehr anzeigen",
     th:{t:"Titel",a:"Autor",l:"Sprache",k:"Kiez",age:"Für",s:"Status",o:"Von"},
     vList:"Liste",vTable:"Cover",dice:"🎲 Überraschungsbuch",diceMsg:"Der Würfel hat für dich gewählt",diceHint:"suche die hervorgehobene Cover",
     foot:["La Diffusa — Bücher leihen zwischen den Kiezen Berlins.","Prototyp: keine Registrierung nötig, der erste Kontakt läuft über den Betreiber und bleibt geschützt.","Der Katalog reicht von 0 bis 99: Jedes Buch trägt eine Altersangabe.","Schreib dem Betreiber: ladiffusa.fjkrx@passinbox.com"],
-    mailFoot:"—\nLa Diffusa · https://apfallin.github.io/la-diffusa/\nGemeinschaftsdienst in der Beta-Phase: Wir geben unser Bestes, aber Ausleihe und Absprachen bleiben Sache der Personen, die dafür verantwortlich sind."
   },
   en:{
     tagline:"La Diffusa — the distributed, international bookshelf of Berlin. The titles the public libraries don't have, lent between neighbours: the Kiez is an orientation, not a boundary.",
@@ -820,9 +797,7 @@ const T = {
       "🌱 Early stage: for now Moabit only — the other Berlin Kieze are coming soon.",
       "In the future the project grows: accounts, database and even more automation."],
     howFaq:"More questions? See the FAQ at the bottom of the page ↓",
-    mailSent:"If you sent the prefilled email, the system will send you confirmation within 24 hours.",
     formSent:"If you submitted the form, your book usually lands in the catalog within a day — you'll find it here.",
-    pausedMsg:"Technical pause: offers and requests are temporarily on hold, the service will reopen soon. In the meantime, feel free to browse the shelf!",
     faqTitle:"Frequently asked questions",
     faq:[["Is it free?","Yes, everything is free: an exchange between neighbours, no costs, no sign-up."],
       ["Do I need an account?","No: everything runs straight from your phone, and the system puts people in touch."],
@@ -846,34 +821,15 @@ const T = {
     wishOwner:"wanted by someone in the neighbourhood",
     empty:"No books match the filters.",
     favLbl:"❤ Favourites",favAdd:"Add to favourites",favRem:"Remove from favourites",favEmpty:"No favourites yet: tap a book's ♥ to find it again here.",favOn:"❤ Only your favourites",favOff:"All the books in the catalogue",
-    askOffer:"📨 Message the lender",
-    askWish:"💬 Reply to this wish",
     contactNote:"No contact details are ever published on the site: your message goes through the keeper, who forwards it to the right person.",
-    cTitle:"📝 Loan message",
-    cIntro:"Open the ready-made email and send it: the keeper passes it on and the reply reaches your email address — no need to write your contact down.",
-    cMsgOffer:(ti,au,k)=>`Hi! I'd like to borrow «${ti}» by ${au} (Kiez: ${k}) — saw it on La Diffusa. You can reply directly to this email.`,
-    cMsgWish:(ti,k)=>`Hi! I might have the book you're looking for: «${ti}» (Kiez: ${k}) — saw it on La Diffusa. You can reply directly to this email.`,
     dLabel:"⏳ How long would you like to keep it? (optional)",
     dOpts:["1-2 weeks","About a month","More than a month","Flexible, depends"],
     dDef:"To be agreed",
-    dLine:(d)=>`I'd like to keep it for: ${d} (non-binding, just so the lender knows what to expect).`,
-    dNone:"Duration: to be agreed directly with the lender.",
-    dLabelW:"⏳ How long can you lend it? (optional)",
-    dLineW:(d)=>`I can lend it to you for: ${d} (non-binding, we can sort it out together).`,
-    dNoneW:"Duration: to be agreed directly between you two.",
-    cCopy:"📋 Copy message",cCopied:"✅ Copied!",cBack:"Back to the book",
-    cSend:(c)=>`Send the message to: <b>${c}</b> · It's the project's protected address: it keeps everyone's private contacts hidden — your email still reaches the keeper.`,
-    cSubj:(ti,b)=>b.isbn?`Loan «${ti}» (ISBN ${b.isbn}) — La Diffusa`:`Loan «${ti}» — La Diffusa`,
-    cSendNow:"📨 Open the ready-made email",
-    cSendSoon:"The site's email address is coming soon — meanwhile the contact goes through the site's keeper.",
-    cPriv:"Your contact stays private: it's only forwarded to the person offering the book, never published.",
-    cPrivW:"Your contact stays private: it's only forwarded to the person looking for this book, never published.",
     qrTitle:"Show this QR to share the site",
     stateAvail:"✅ Available to borrow",stateLent:"⏳ On loan until",more:"show more",
     th:{t:"Title",a:"Author",l:"Language",k:"Kiez",age:"For",s:"Status",o:"By"},
     vList:"List",vTable:"Covers",dice:"🎲 Surprise book",diceMsg:"The dice picked for you",diceHint:"look for the highlighted cover",
     foot:["La Diffusa — lending books across Berlin's Kieze.","Prototype: no sign-up needed, the first contact goes through the keeper and stays private.","The catalogue ranges from 0 to 99: every book carries an age label.","Write to the keeper: ladiffusa.fjkrx@passinbox.com"],
-    mailFoot:"—\nLa Diffusa · https://apfallin.github.io/la-diffusa/\nCommunity service in beta: we do our best, but lending and arrangements stay between people, who remain the only ones responsible."
   }
 };
 
@@ -887,6 +843,9 @@ Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will se
 Object.assign(T.it,{accPaused:"⏸ in pausa",accWd:"tolto dallo scaffale",btnPause:"⏸ Pausa",btnResume:"▶ Riattiva",btnWithdraw:"Ritira",btnReprop:"Riproponi",pausaDone:"In pausa: il libro non appare più sullo scaffale. ▶ Riattiva per rimetterlo.",pausaBack:"Di nuovo sullo scaffale ✔",wdDone:"Libro ritirato dallo scaffale: se vuoi, lo riproponi quando vuoi.",repropDone:"Riproposto! È di nuovo in revisione: torna sullo scaffale appena approvato."});
 Object.assign(T.de,{accPaused:"⏸ pausiert",accWd:"vom Regal zurückgezogen",btnPause:"⏸ Pause",btnResume:"▶ Aktivieren",btnWithdraw:"Zurückziehen",btnReprop:"Erneut vorschlagen",pausaDone:"Pausiert: das Buch steht nicht mehr im Regal. ▶ Aktivieren stellt es wieder ein.",pausaBack:"Wieder im Regal ✔",wdDone:"Buch vom Regal zurückgezogen: du kannst es jederzeit erneut vorschlagen.",repropDone:"Erneut vorgeschlagen! Es ist wieder in Prüfung und kommt nach Freigabe ins Regal."});
 Object.assign(T.en,{accPaused:"⏸ paused",accWd:"off the shelf",btnPause:"⏸ Pause",btnResume:"▶ Resume",btnWithdraw:"Withdraw",btnReprop:"Re-propose",pausaDone:"Paused: the book is off the shelf. ▶ Resume puts it back.",pausaBack:"Back on the shelf ✔",wdDone:"Book withdrawn from the shelf: you can re-propose it whenever you like.",repropDone:"Re-proposed! It is under review again and returns to the shelf once approved."});
+Object.assign(T.it,{wishHint:"Hai tu questo libro? Aggiungilo col pulsante «＋ Offri un libro»: entra nel catalogo e chi lo cerca potrà richiederlo in prestito in-app.",contactNote:"Nessun contatto viene pubblicato sul sito: lo scambio resta privato tra voi due, dentro il tuo account.",modTitle:"🛠 Coda di moderazione",modNone:"Niente in attesa: tutto moderato ✔",modApprove:"✅ Approva",modReject:"Rifiuta",modDone:"Moderato! ✔",modErr:"Azione non riuscita, riprova tra un po'."});
+Object.assign(T.de,{wishHint:"Du hast dieses Buch? Füge es mit der Schaltfläche «＋ Buch anbieten» hinzu: Es kommt ins Regal und wer es sucht, kann es direkt in der App ausleihen.",contactNote:"Keine Kontaktangabe wird auf der Website veröffentlicht: Der Austausch bleibt privat zwischen euch beiden, in deinem Konto.",modTitle:"🛠 Moderationswarteschlange",modNone:"Nichts offen: alles moderiert ✔",modApprove:"✅ Freigeben",modReject:"Ablehnen",modDone:"Moderiert! ✔",modErr:"Aktion fehlgeschlagen, später noch einmal versuchen."});
+Object.assign(T.en,{wishHint:"Do you have this book? Add it with the «＋ Offer a book» button: it joins the shelf and whoever is looking for it can request it in-app.",contactNote:"No contact details are published on the site: the exchange stays private between the two of you, inside your account.",modTitle:"🛠 Moderation queue",modNone:"Nothing pending: all moderated ✔",modApprove:"✅ Approve",modReject:"Reject",modDone:"Moderated! ✔",modErr:"Action failed, please try again later."});
 Object.assign(T.it,{fTitleO:"Offri un libro",fTitleW:"Cerco un libro",fLogin:"Per offrire o cercare un libro, entra col tuo account: basta la tua email.",fLblTitle:"Titolo *",fLblAuthor:"Autore",fLblIsbn:"ISBN (facoltativo)",fIsbnHint:"Inquadra il codice a barre col telefono e incollalo, o copialo dal retro del libro: attenzione a non saltare cifre.",fIsbnBad:"ISBN non valido: servono da 9 a 17 caratteri tra cifre, trattini e spazi.",fLblLang:"Lingua del libro",fOther:"Altra lingua\u2026",fOtherPh:"es. polacco",fLblAge:"Et\u00e0",fAd:"Adulti",fLblKiez:"Kiez",fMark:"Prima di prestarlo, segna il libro con le tue iniziali o un piccolo adesivo: chi lo riceve sapr\u00e0 sempre a chi restituirlo.",fLblKind:"Che tipo di desiderio \u00e8?",fKindT:"Un libro preciso",fKindS:"Qualcosa di simile",fKindTh:"Un tema",fLblWhat:"Cosa cerchi *",fWhatHint:"Scrivi il libro o il tema che cerchi; per i suggerimenti simili indica un autore o un titolo che ti piace.",fLblLikes:"Autore o libro che ti piace",fLikesPh:"es. Elena Ferrante",fLblDesc:"Dettagli (facoltativo)",fSend:"Invia",fSent:"Inviato! \u00c8 in revisione: lo trovi nella sezione \u23f3 I miei libri, e sar\u00e0 sullo scaffale appena approvato.",fErr:"Invio non riuscito, riprova tra un po'.",fReq:"Serve almeno il titolo."});
 Object.assign(T.de,{fTitleO:"Ein Buch anbieten",fTitleW:"Ein Buch suchen",fLogin:"Um ein Buch anzubieten oder zu suchen, melde dich an: deine E-Mail gen\u00fcgt.",fLblTitle:"Titel *",fLblAuthor:"Autor/in",fLblIsbn:"ISBN (optional)",fIsbnHint:"Scanne den Barcode mit dem Handy und f\u00fcge ihn ein, oder tippe ihn vom Buchr\u00fccken ab. Achte darauf, keine Ziffer zu \u00fcbersehen.",fIsbnBad:"Ung\u00fcltige ISBN: 9 bis 17 Zeichen aus Ziffern, Bindestrichen und Leerzeichen.",fLblLang:"Sprache des Buches",fOther:"Andere Sprache\u2026",fOtherPh:"z. B. Polnisch",fLblAge:"Alter",fAd:"Erwachsene",fLblKiez:"Kiez",fMark:"Markiere das Buch vor dem Verleihen mit deinen Initialen oder einem kleinen Aufkleber: so wei\u00df immer, wem es zur\u00fcckzugeben ist.",fLblKind:"Was suchst du?",fKindT:"Ein bestimmtes Buch",fKindS:"Etwas \u00c4hnliches",fKindTh:"Ein Thema",fLblWhat:"Wonach suchst du *",fWhatHint:"Beschreibe das Buch oder Thema; bei \u00e4hnlichen B\u00fcchern nenne eine Autorin oder einen Titel, den du magst.",fLblLikes:"Autor/in oder Buch, das dir gef\u00e4llt",fLikesPh:"z. B. Elena Ferrante",fLblDesc:"Details (optional)",fSend:"Senden",fSent:"Gesendet! In Pr\u00fcfung: du findest es unter \u23f3 Meine B\u00fccher, und es kommt ins Regal, sobald es freigegeben ist.",fErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",fReq:"Bitte mindestens den Titel angeben."});
 Object.assign(T.en,{fTitleO:"Offer a book",fTitleW:"Looking for a book",fLogin:"To offer or look for a book, sign in: your email is enough.",fLblTitle:"Title *",fLblAuthor:"Author",fLblIsbn:"ISBN (optional)",fIsbnHint:"Scan the barcode with your phone and paste it, or copy it from the back of the book: careful not to skip a digit.",fIsbnBad:"Invalid ISBN: 9 to 17 characters of digits, hyphens and spaces.",fLblLang:"Book language",fOther:"Other language\u2026",fOtherPh:"e.g. Polish",fLblAge:"Age",fAd:"Adults",fLblKiez:"Kiez",fMark:"Before lending it, mark the book with your initials or a small sticker: whoever receives it will always know who to return it to.",fLblKind:"What are you looking for?",fKindT:"A specific book",fKindS:"Something similar",fKindTh:"A topic",fLblWhat:"What are you looking for *",fWhatHint:"Describe the book or topic you seek; for similar-book suggestions, name an author or title you like.",fLblLikes:"Author or book you like",fLikesPh:"e.g. Elena Ferrante",fLblDesc:"Details (optional)",fSend:"Send",fSent:"Sent! It is under review: you will find it under \u23f3 My books, and it will be on the shelf once approved.",fErr:"Could not send, please try again later.",fReq:"Please enter at least the title."});
@@ -1039,7 +998,6 @@ function gridCells(list){
 }
 
 // ============ DETAIL SHEET ============
-let CURB=null; // libro corrente del dialog contatto (dichiarata: "use strict" impedisce le variabili implicite)
 function openSheet(b){
   const t=T[S.lang];
   const pills = [
@@ -1061,8 +1019,8 @@ function openSheet(b){
     `<div class="downer">${owner}</div>`+
     (b.desc?`<div class="ddesc">${esc(b.desc)}</div>`:"")+
     (b.type!=="wish"?(b.status==="lent"?`<div class="dnote lentn">${t.stateLent} <b>${esc(b.note||"—")}</b></div>`:`<div class="dnote">${t.stateAvail}</div>`):"")+
-    (b.type!=="wish"&&b.status!=="lent"&&b.dbid&&SESS&&SESS.user&&SESS.user.id?`<button class="contact offer" onclick="loanReqSheet(BOOKS[${BOOKS.indexOf(b)}])">${t.reqBtn}</button>`:"")+
-    `<button class="contact ${b.type==="wish"?"wishc":"offer"}" onclick="contactSheet(BOOKS[${BOOKS.indexOf(b)}])">${b.type==="wish"?t.askWish:t.askOffer}</button>`+
+    (b.type==="wish"?`<div class="dnote">${t.wishHint}</div>`:"")+
+    (b.type!=="wish"&&b.status!=="lent"&&b.dbid?`<button class="contact offer" onclick="loanReqSheet(BOOKS[${BOOKS.indexOf(b)}])">${t.reqBtn}</button>`:"")+
     `<div class="dfoot">${t.contactNote}</div>`;
   $("overlay").style.display="flex";
   $("sheetClose").addEventListener("click",closeSheet);
@@ -1070,6 +1028,7 @@ function openSheet(b){
 function closeSheet(){ $("overlay").style.display="none"; }
 function loanReqSheet(b){ // fase 2: richiesta di prestito in-app
   const t=T[S.lang];
+  if(!SESS||!SESS.user||!SESS.user.id){ toast(t.fLogin,6000); acctSheet(); return; }
   $("sheet").innerHTML=
     `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
     `<div class="dtitle">${t.reqTitle}</div>`+
@@ -1090,55 +1049,13 @@ function loanReqSheet(b){ // fase 2: richiesta di prestito in-app
     }catch(e){ this.disabled=false; toast(t.reqErr); }
   });
 }
-function contactSheet(b){
-  const t=T[S.lang];
-  CURB=b;
-  const msg=(b.type==="wish"?t.cMsgWish(b.title,b.kiez):t.cMsgOffer(b.title,b.author||"—",b.kiez))+"\n"+(b.type==="wish"?t.dNoneW:t.dNone);
-  $("sheet").innerHTML=
-    `<div class="grab"></div><div class="closeRow"><button class="close" id="sheetClose">✕</button></div>`+
-    `<div class="dtitle">${t.cTitle}</div>`+
-    (PAUSED?`<div class="pauseNote">\u23f8\ufe0f ${t.pausedMsg}</div>`:"")+
-    `<div class="downer">${t.cIntro}</div>`+
-    `<textarea class="cmsg" id="cmsg" rows="4" readonly></textarea>`+
-    `<label class="durLbl" for="durSel">${b.type==="wish"?t.dLabelW:t.dLabel}</label>`+
-    `<select id="durSel" class="ctl" onchange="updMsg()"><option value="">${t.dDef}</option>${t.dOpts.map((o,i)=>`<option value="${i}">${o}</option>`).join("")}</select>`+
-    (SITE_CONTACT&&!PAUSED?`<a class="contact offer" id="mailBtn" href="mailto:${SITE_CONTACT}?subject=${encodeURIComponent(t.cSubj(b.title,b))}&body=${encodeURIComponent(msg)}">${t.cSendNow}</a>`:"")+
-    `<button class="contact ${SITE_CONTACT?"ghost":"offer"}" id="copyBtn" onclick="copyMsg()">${t.cCopy}</button>`+
-    `<button class="contact ghost" onclick="openSheet(BOOKS[${BOOKS.indexOf(b)}])">← ${t.cBack}</button>`+
-    `<div class="dfoot">${PAUSED?(b.type==="wish"?t.cPrivW:t.cPriv):(SITE_CONTACT?t.cSend(SITE_CONTACT):t.cSendSoon)+" "+(b.type==="wish"?t.cPrivW:t.cPriv)}</div>`;
-  $("cmsg").value=msg;
-  $("overlay").style.display="flex";
-  $("sheetClose").addEventListener("click",closeSheet);
-  const mb=$("mailBtn");
-  if(mb) mb.addEventListener("click",()=>{ MAILTS=Date.now(); setTimeout(()=>toast(T[S.lang].mailSent,20000),2500); });
-}
-let MAILTS=0, FORMTS=0;
-["btnOffer","btnWish"].forEach(id=>{ const el=$(id); if(el){ el.removeAttribute("href"); el.removeAttribute("target"); el.addEventListener("click",e=>{ e.preventDefault(); if(!SESS||!SESS.user||!SESS.user.id){ toast(T[S.lang].fLogin,6000); acctSheet(); return; } offerSheet(id==="btnOffer"?"offer":"wish"); }); } }); // fase 2: form in-app (il flusso prestito-email resta in pausa finch\u00e9 PAUSED=true)
+let FORMTS=0;
+["btnOffer","btnWish"].forEach(id=>{ const el=$(id); if(el){ el.removeAttribute("href"); el.removeAttribute("target"); el.addEventListener("click",e=>{ e.preventDefault(); if(!SESS||!SESS.user||!SESS.user.id){ toast(T[S.lang].fLogin,6000); acctSheet(); return; } offerSheet(id==="btnOffer"?"offer":"wish"); }); } }); // fase 2: form in-app (b15: flusso email del gestore rimosso, tutto passa dall'account)
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState!=="visible")return;
   const t=T[S.lang];
-  if(MAILTS&&Date.now()-MAILTS<18e5){ if(Date.now()-MAILTS>25000) toast(t.mailSent,15000); MAILTS=0; }
   if(FORMTS&&Date.now()-FORMTS<18e5){ if(Date.now()-FORMTS>25000) toast(t.formSent,15000); FORMTS=0; }
 });
-function updMsg(){
-  const t=T[S.lang],b=CURB,sel=$("durSel");
-  if(!b)return;
-  let msg=b.type==="wish"?t.cMsgWish(b.title,b.kiez):t.cMsgOffer(b.title,b.author||"—",b.kiez);
-  if(sel&&sel.value!=="") msg+="\n"+(b.type==="wish"?t.dLineW(t.dOpts[sel.value]):t.dLine(t.dOpts[sel.value]));
-  else msg+="\n"+(b.type==="wish"?t.dNoneW:t.dNone);
-  msg+="\n\n"+t.mailFoot;
-  $("cmsg").value=msg;
-  const mb=$("mailBtn");
-  if(mb&&SITE_CONTACT) mb.href=`mailto:${SITE_CONTACT}?subject=${encodeURIComponent(t.cSubj(b.title,b))}&body=${encodeURIComponent(msg)}`;
-}
-function copyMsg(){
-  const ta=$("cmsg"),btn=$("copyBtn");
-  ta.focus();ta.select();ta.setSelectionRange&&ta.setSelectionRange(0,ta.value.length);
-  const done=()=>{ btn.textContent=T[S.lang].cCopied; };
-  if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(ta.value).then(done,()=>{ try{document.execCommand("copy");}catch(e){} done(); });
-  }else{ try{document.execCommand("copy");}catch(e){} done(); }
-}
 $("overlay").addEventListener("click",e=>{ if(e.target.id==="overlay") closeSheet(); });
 (function(){
   var sh=$("sheet"),sy=0,dy=0,drag=false;
