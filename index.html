@@ -79,11 +79,6 @@
   .pillb{font:.75rem system-ui,sans-serif;border:1px solid var(--line);border-radius:.5rem;padding:.15rem .45rem;background:var(--paper);color:var(--ink);cursor:pointer;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
   .pillb.yes{border-color:#42694f;color:#42694f;font-weight:600}
   .pillb.no{border-color:var(--mut);color:var(--mut)}
-  .modcard{border:1px solid var(--line);border-radius:.6rem;background:var(--card);padding:.5rem .6rem;margin:.4rem 0}
-  .modcard .mcrow{font-size:.9rem}
-  .modcard .mcmeta{font-size:.72rem;color:var(--mut);margin:.18rem 0 0}
-  .modcard .mcdesc{font-size:.78rem;margin:.3rem 0 0;max-height:5.5em;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;word-break:break-word}
-  .modcard .mcbtns{margin-top:.45rem}
   #userBtn{position:relative}
   #userBtn.hasn::after{content:attr(data-n);position:absolute;top:-.42rem;right:-.38rem;background:#ae2a56;color:#fff;font:.58rem/0.95rem system-ui,sans-serif;font-weight:700;min-width:.95rem;height:.95rem;border-radius:1rem;display:flex;align-items:center;justify-content:center;padding:0 .22rem;box-sizing:border-box}
   :root.dark #userBtn.hasn::after{background:#e57ba3;color:#211d17}
@@ -337,7 +332,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 16 (moderazione v2: coda dettagliata + badge pending)">b16</div>
+<div class="bmark" title="build 17 (moderazione: coda semplice numerata + copia log per verifica in chat)">b17</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span></div>
@@ -510,6 +505,11 @@ async function sbSend(method,path,body){ // fase 2 prestiti: POST/PATCH con JWT 
 }
 function loanDueDays(d){ const i=T[S.lang].dOpts.indexOf(d); return i===0?14:i===1?30:i===2?45:42; } // 3 giorni per accordarsi + durata; default 6 settimane
 function emMask(e){ return !e?"":String(e).replace(/^(.{1,2}).*?(@.*)$/,"$1***$2"); }
+async function copyText(s){ // copia con fallback (clipboard API o execCommand; serve https o localhost)
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(s); return; } }catch(e){ /* fallback */ }
+  const ta=document.createElement("textarea"); ta.value=s; ta.style.position="fixed"; ta.style.opacity="0"; document.body.appendChild(ta); ta.focus(); ta.select();
+  try{ document.execCommand("copy"); }catch(e){ throw new Error("copy failed"); } finally{ ta.remove(); }
+}
 function loanFmtD(iso){ return new Date(iso+"T12:00:00").toLocaleDateString(S.lang==="de"?"de-DE":S.lang==="it"?"it-IT":"en-GB",{day:"numeric",month:"short",year:"numeric"}); }
 async function sbLogout(){
   const s=sbLoadSession();
@@ -590,21 +590,23 @@ async function acctSheet(retried){
         if(mr.ok){
           const mj=await mr.json();
           const items=(mj.books||[]).map(x=>({...x,tbl:"books",ico:"📖"})).concat((mj.wishes||[]).map(x=>({...x,tbl:"wishes",ico:"✨"})));
-          const modCard=x=>{
-            const meta=[x.isbn?"ISBN "+esc(x.isbn):"", x.language?esc(x.language):"", x.age_group?esc(x.age_group):"", x.kiez?esc(x.kiez):"", x.genre?esc(x.genre):""].filter(Boolean).join(" · ");
-            const when=String(x.added||x.created_at||"").slice(0,10);
-            const by=[x.owner_pseudo?esc(x.owner_pseudo):"", x.owner_contact?esc(x.owner_contact):""].filter(Boolean).join(" · ");
-            return `<div class="modcard">`+
-              `<div class="mcrow"><b>${x.ico} ${esc(x.title||"")}</b>${x.author?" · "+esc(x.author):""}</div>`+
-              (meta?`<div class="mcmeta">${meta}${when?" · "+esc(when):""}</div>`:(when?`<div class="mcmeta">${esc(when)}</div>`:""))+
-              (x.kind?`<div class="mcmeta">${t.modKind}: ${esc(x.kind)}${x.likes?" · "+t.modLikes+": "+esc(x.likes):""}</div>`:"")+
-              (x.description?`<div class="mcdesc">${esc(x.description)}</div>`:"")+
-              (by?`<div class="mcmeta">👤 ${by}</div>`:"")+
-              `<div class="mcbtns"><button class="pillb yes" data-mact="approve" data-tbl="${x.tbl}" data-mid="${x.id}">${t.modApprove}</button> <button class="pillb no" data-mact="reject" data-tbl="${x.tbl}" data-mid="${x.id}">${t.modReject}</button></div>`+
-              `</div>`;
-          };
-          modHtml=`<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.modTitle}</div>`+
-            (items.length?items.map(modCard).join(""):`<div class="downer">${t.modNone}</div>`);
+          modHtml=`<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.modTitle}${items.length?` <button class="pillb" id="modCopy" style="margin-left:.4rem">${t.modCopy}</button>`:""}</div>`+
+            (items.length?items.map((x,i)=>`<div class="mrow"><span>#${i+1} ${x.ico} ${esc(x.title||"")}${x.author?" · "+esc(x.author):""}</span><span class="mstat"><button class="pillb yes" data-mact="approve" data-tbl="${x.tbl}" data-mid="${x.id}">${t.modApprove}</button> <button class="pillb no" data-mact="reject" data-tbl="${x.tbl}" data-mid="${x.id}">${t.modReject}</button></span></div>`).join(""):`<div class="downer">${t.modNone}</div>`);
+          // log testuale numerato per la verifica in chat (numeri uguali alle righe; senza contatti: basta il libro)
+          const modLog=()=>"CODA MODERAZIONE — La Diffusa ("+new Date().toLocaleDateString("it-IT")+") — "+items.length+" in attesa\n\n"+
+            items.map((x,i)=>{
+              const when=String(x.added||x.created_at||"").slice(0,10);
+              const head=x.tbl==="books" ? "#"+(i+1)+" [LIBRO] «"+(x.title||"")+"»"+(x.author?" — "+x.author:"") : "#"+(i+1)+" [DESIDERIO · "+(x.kind||"?")+"] «"+(x.title||"")+"»"+(x.likes?" — cerca come: "+x.likes:"");
+              const meta=[x.isbn?"ISBN "+x.isbn:"", x.language?"Lingua "+x.language:"", x.age_group?"Fascia "+x.age_group:"", x.kiez?"Kiez "+x.kiez:"", x.genre?"Genere "+x.genre:"", when].filter(Boolean).join(" | ");
+              return head+"\n  "+meta+(x.description?"\n  Descrizione: "+x.description:"");
+            }).join("\n\n");
+          const cp=$("modCopy");
+          if(cp) cp.addEventListener("click",async function(){
+            this.disabled=true;
+            try{ await copyText(modLog()); toast(t.modCopied,5000); }
+            catch(e){ toast(t.modErr); }
+            this.disabled=false;
+          });
         }
       }catch(e){ /* silenzioso: la moderazione resta raggiungibile via SQL */ }
     }
@@ -879,9 +881,9 @@ Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will se
 Object.assign(T.it,{accPaused:"⏸ in pausa",accWd:"tolto dallo scaffale",btnPause:"⏸ Pausa",btnResume:"▶ Riattiva",btnWithdraw:"Ritira",btnReprop:"Riproponi",pausaDone:"In pausa: il libro non appare più sullo scaffale. ▶ Riattiva per rimetterlo.",pausaBack:"Di nuovo sullo scaffale ✔",wdDone:"Libro ritirato dallo scaffale: se vuoi, lo riproponi quando vuoi.",repropDone:"Riproposto! È di nuovo in revisione: torna sullo scaffale appena approvato."});
 Object.assign(T.de,{accPaused:"⏸ pausiert",accWd:"vom Regal zurückgezogen",btnPause:"⏸ Pause",btnResume:"▶ Aktivieren",btnWithdraw:"Zurückziehen",btnReprop:"Erneut vorschlagen",pausaDone:"Pausiert: das Buch steht nicht mehr im Regal. ▶ Aktivieren stellt es wieder ein.",pausaBack:"Wieder im Regal ✔",wdDone:"Buch vom Regal zurückgezogen: du kannst es jederzeit erneut vorschlagen.",repropDone:"Erneut vorgeschlagen! Es ist wieder in Prüfung und kommt nach Freigabe ins Regal."});
 Object.assign(T.en,{accPaused:"⏸ paused",accWd:"off the shelf",btnPause:"⏸ Pause",btnResume:"▶ Resume",btnWithdraw:"Withdraw",btnReprop:"Re-propose",pausaDone:"Paused: the book is off the shelf. ▶ Resume puts it back.",pausaBack:"Back on the shelf ✔",wdDone:"Book withdrawn from the shelf: you can re-propose it whenever you like.",repropDone:"Re-proposed! It is under review again and returns to the shelf once approved."});
-Object.assign(T.it,{wishHint:"Hai tu questo libro? Aggiungilo col pulsante «＋ Offri un libro»: entra nel catalogo e chi lo cerca potrà richiederlo in prestito in-app.",contactNote:"Nessun contatto viene pubblicato sul sito: lo scambio resta privato tra voi due, dentro il tuo account.",modTitle:"🛠 Coda di moderazione",modNone:"Niente in attesa: tutto moderato ✔",modApprove:"✅ Approva",modReject:"Rifiuta",modDone:"Moderato! ✔",modErr:"Azione non riuscita, riprova tra un po'.",modKind:"tipo",modLikes:"cerca qualcosa come"});
-Object.assign(T.de,{wishHint:"Du hast dieses Buch? Füge es mit der Schaltfläche «＋ Buch anbieten» hinzu: Es kommt ins Regal und wer es sucht, kann es direkt in der App ausleihen.",contactNote:"Keine Kontaktangabe wird auf der Website veröffentlicht: Der Austausch bleibt privat zwischen euch beiden, in deinem Konto.",modTitle:"🛠 Moderationswarteschlange",modNone:"Nichts offen: alles moderiert ✔",modApprove:"✅ Freigeben",modReject:"Ablehnen",modDone:"Moderiert! ✔",modErr:"Aktion fehlgeschlagen, später noch einmal versuchen.",modKind:"Art",modLikes:"sucht etwas wie"});
-Object.assign(T.en,{wishHint:"Do you have this book? Add it with the «＋ Offer a book» button: it joins the shelf and whoever is looking for it can request it in-app.",contactNote:"No contact details are published on the site: the exchange stays private between the two of you, inside your account.",modTitle:"🛠 Moderation queue",modNone:"Nothing pending: all moderated ✔",modApprove:"✅ Approve",modReject:"Reject",modDone:"Moderated! ✔",modErr:"Action failed, please try again later.",modKind:"kind",modLikes:"looking for something like"});
+Object.assign(T.it,{wishHint:"Hai tu questo libro? Aggiungilo col pulsante «＋ Offri un libro»: entra nel catalogo e chi lo cerca potrà richiederlo in prestito in-app.",contactNote:"Nessun contatto viene pubblicato sul sito: lo scambio resta privato tra voi due, dentro il tuo account.",modTitle:"🛠 Coda di moderazione",modNone:"Niente in attesa: tutto moderato ✔",modApprove:"✅ Approva",modReject:"Rifiuta",modDone:"Moderato! ✔",modErr:"Azione non riuscita, riprova tra un po'.",modCopy:"📋 Copia per la verifica",modCopied:"Copia pronta: incollala in chat ✔"});
+Object.assign(T.de,{wishHint:"Du hast dieses Buch? Füge es mit der Schaltfläche «＋ Buch anbieten» hinzu: Es kommt ins Regal und wer es sucht, kann es direkt in der App ausleihen.",contactNote:"Keine Kontaktangabe wird auf der Website veröffentlicht: Der Austausch bleibt privat zwischen euch beiden, in deinem Konto.",modTitle:"🛠 Moderationswarteschlange",modNone:"Nichts offen: alles moderiert ✔",modApprove:"✅ Freigeben",modReject:"Ablehnen",modDone:"Moderiert! ✔",modErr:"Aktion fehlgeschlagen, später noch einmal versuchen.",modCopy:"📋 Zum Prüfen kopieren",modCopied:"Kopiert: im Chat einfügen ✔"});
+Object.assign(T.en,{wishHint:"Do you have this book? Add it with the «＋ Offer a book» button: it joins the shelf and whoever is looking for it can request it in-app.",contactNote:"No contact details are published on the site: the exchange stays private between the two of you, inside your account.",modTitle:"🛠 Moderation queue",modNone:"Nothing pending: all moderated ✔",modApprove:"✅ Approve",modReject:"Reject",modDone:"Moderated! ✔",modErr:"Action failed, please try again later.",modCopy:"📋 Copy for review",modCopied:"Copied: paste it in chat ✔"});
 Object.assign(T.it,{fTitleO:"Offri un libro",fTitleW:"Cerco un libro",fLogin:"Per offrire o cercare un libro, entra col tuo account: basta la tua email.",fLblTitle:"Titolo *",fLblAuthor:"Autore",fLblIsbn:"ISBN (facoltativo)",fIsbnHint:"Inquadra il codice a barre col telefono e incollalo, o copialo dal retro del libro: attenzione a non saltare cifre.",fIsbnBad:"ISBN non valido: servono da 9 a 17 caratteri tra cifre, trattini e spazi.",fLblLang:"Lingua del libro",fOther:"Altra lingua\u2026",fOtherPh:"es. polacco",fLblAge:"Et\u00e0",fAd:"Adulti",fLblKiez:"Kiez",fMark:"Prima di prestarlo, segna il libro con le tue iniziali o un piccolo adesivo: chi lo riceve sapr\u00e0 sempre a chi restituirlo.",fLblKind:"Che tipo di desiderio \u00e8?",fKindT:"Un libro preciso",fKindS:"Qualcosa di simile",fKindTh:"Un tema",fLblWhat:"Cosa cerchi *",fWhatHint:"Scrivi il libro o il tema che cerchi; per i suggerimenti simili indica un autore o un titolo che ti piace.",fLblLikes:"Autore o libro che ti piace",fLikesPh:"es. Elena Ferrante",fLblDesc:"Dettagli (facoltativo)",fSend:"Invia",fSent:"Inviato! \u00c8 in revisione: lo trovi nella sezione \u23f3 I miei libri, e sar\u00e0 sullo scaffale appena approvato.",fErr:"Invio non riuscito, riprova tra un po'.",fReq:"Serve almeno il titolo."});
 Object.assign(T.de,{fTitleO:"Ein Buch anbieten",fTitleW:"Ein Buch suchen",fLogin:"Um ein Buch anzubieten oder zu suchen, melde dich an: deine E-Mail gen\u00fcgt.",fLblTitle:"Titel *",fLblAuthor:"Autor/in",fLblIsbn:"ISBN (optional)",fIsbnHint:"Scanne den Barcode mit dem Handy und f\u00fcge ihn ein, oder tippe ihn vom Buchr\u00fccken ab. Achte darauf, keine Ziffer zu \u00fcbersehen.",fIsbnBad:"Ung\u00fcltige ISBN: 9 bis 17 Zeichen aus Ziffern, Bindestrichen und Leerzeichen.",fLblLang:"Sprache des Buches",fOther:"Andere Sprache\u2026",fOtherPh:"z. B. Polnisch",fLblAge:"Alter",fAd:"Erwachsene",fLblKiez:"Kiez",fMark:"Markiere das Buch vor dem Verleihen mit deinen Initialen oder einem kleinen Aufkleber: so wei\u00df immer, wem es zur\u00fcckzugeben ist.",fLblKind:"Was suchst du?",fKindT:"Ein bestimmtes Buch",fKindS:"Etwas \u00c4hnliches",fKindTh:"Ein Thema",fLblWhat:"Wonach suchst du *",fWhatHint:"Beschreibe das Buch oder Thema; bei \u00e4hnlichen B\u00fcchern nenne eine Autorin oder einen Titel, den du magst.",fLblLikes:"Autor/in oder Buch, das dir gef\u00e4llt",fLikesPh:"z. B. Elena Ferrante",fLblDesc:"Details (optional)",fSend:"Senden",fSent:"Gesendet! In Pr\u00fcfung: du findest es unter \u23f3 Meine B\u00fccher, und es kommt ins Regal, sobald es freigegeben ist.",fErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",fReq:"Bitte mindestens den Titel angeben."});
 Object.assign(T.en,{fTitleO:"Offer a book",fTitleW:"Looking for a book",fLogin:"To offer or look for a book, sign in: your email is enough.",fLblTitle:"Title *",fLblAuthor:"Author",fLblIsbn:"ISBN (optional)",fIsbnHint:"Scan the barcode with your phone and paste it, or copy it from the back of the book: careful not to skip a digit.",fIsbnBad:"Invalid ISBN: 9 to 17 characters of digits, hyphens and spaces.",fLblLang:"Book language",fOther:"Other language\u2026",fOtherPh:"e.g. Polish",fLblAge:"Age",fAd:"Adults",fLblKiez:"Kiez",fMark:"Before lending it, mark the book with your initials or a small sticker: whoever receives it will always know who to return it to.",fLblKind:"What are you looking for?",fKindT:"A specific book",fKindS:"Something similar",fKindTh:"A topic",fLblWhat:"What are you looking for *",fWhatHint:"Describe the book or topic you seek; for similar-book suggestions, name an author or title you like.",fLblLikes:"Author or book you like",fLikesPh:"e.g. Elena Ferrante",fLblDesc:"Details (optional)",fSend:"Send",fSent:"Sent! It is under review: you will find it under \u23f3 My books, and it will be on the shelf once approved.",fErr:"Could not send, please try again later.",fReq:"Please enter at least the title."});
