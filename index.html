@@ -331,7 +331,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 22 (log verifica: pseudonimo + email mascherata di chi propone, regola recidivi anti-troll)">b22</div>
+<div class="bmark" title="build 23 (hardening XSS: esc su lingua/kiez/fascia + coverUrl solo https nel src)">b23</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span></div>
@@ -968,8 +968,9 @@ function filtered(){
 
 const CID_MEMO = {}; // cover id trovati in questa sessione (evita ricerche doppie lista/griglia/scheda)
 function coverImg(b,size){
-  const src=b.coverUrl||coverSrc(b,size);
-  return src?`<img src="${src}" data-i="${BOOKS.indexOf(b)}" data-s="${size}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="${esc(b.title)}" onload="var fb=this.parentNode.querySelector('.fb');if(fb)fb.style.display='none'" onerror="coverFail(this)">`:"";
+  let src=b.coverUrl||coverSrc(b,size); // HARDENING b23: cover_url dal DB puo' contenereQualcosa dal client REST: solo https + esc (anti breakout attributo src)
+  if(src&&!/^https:\/\//.test(src)) src="";
+  return src?`<img src="${esc(src)}" data-i="${BOOKS.indexOf(b)}" data-s="${size}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="${esc(b.title)}" onload="var fb=this.parentNode.querySelector('.fb');if(fb)fb.style.display='none'" onerror="coverFail(this)">`:"";
 }
 function coverSrc(b,size){
   // catena: coverId (match congelato nel dato) → cache locale (ricerca titolo+autore già riuscita) → ISBN
@@ -1005,11 +1006,11 @@ function coverFail(img){
 function cardRow(b){
   const t=T[S.lang];
   const pills = [
-    `<span class="pill">${b.lang}</span>`,
-    `<span class="pill kiez">${b.kiez}</span>`,
+    `<span class="pill">${esc(b.lang)}</span>`,
+    `<span class="pill kiez">${esc(b.kiez)}</span>`,
     b.age==="12+" ? `<span class="pill age">${t.teen}</span>` :
     b.age==="adults" ? `<span class="pill age">${t.adults}</span>` :
-    `<span class="pill age">${t.subAges[b.age]||b.age}</span>`,
+    `<span class="pill age">${esc(t.subAges[b.age]||b.age)}</span>`,
     b.type==="wish" ? `<span class="pill wish">✨ ${b.kind==="similar"?t.kindSimilar:b.kind==="theme"?t.kindTheme:t.wishLabel}</span>` : "",
     b.status==="lent" ? `<span class="pill lentp">⏳ ${t.lent}${b.note?" · "+esc(b.note):""}</span>` : ""
   ].join("");
@@ -1057,7 +1058,7 @@ function gridCells(list){
         <div class="gtitle${b.type==="wish"?" wphrase":""}" title="${esc(b.title+(b.author&&b.author!=="—"?" — "+b.author:""))}">${esc(b.title)}</div>
         ${b.type==="wish"?`<div class="wkind">${t.wishK[b.kind]||t.kindTitle}</div>`:(b.author&&b.author!=="—"?`<div class="gauthor">${esc(b.author)}</div>`:"")}
         <div class="gmeta">
-          <div class="row1"><span class="l">${b.lang}</span><span class="k">${b.kiez}</span></div>
+          <div class="row1"><span class="l">${esc(b.lang)}</span><span class="k">${esc(b.kiez)}</span></div>
         </div>
       </div>
     </div>`;
@@ -1068,11 +1069,11 @@ function gridCells(list){
 function openSheet(b){
   const t=T[S.lang];
   const pills = [
-    `<span class="pill">${b.lang}</span>`,
-    `<span class="pill kiez">📍 ${b.kiez}</span>`,
+    `<span class="pill">${esc(b.lang)}</span>`,
+    `<span class="pill kiez">📍 ${esc(b.kiez)}</span>`,
     b.age==="12+" ? `<span class="pill age">${t.teen}</span>` :
     b.age==="adults" ? `<span class="pill age">${t.adults}</span>` :
-    `<span class="pill age">${t.subAges[b.age]||b.age}</span>`,
+    `<span class="pill age">${esc(t.subAges[b.age]||b.age)}</span>`,
     b.genre ? `<span class="pill">${t.genres[b.genre]}</span>` : "",
     b.type==="wish" ? `<span class="pill wish">✨ ${b.kind==="similar"?t.kindSimilar:b.kind==="theme"?t.kindTheme:t.wishLabel}</span>` : ""
   ].join("");
