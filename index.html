@@ -331,7 +331,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 12 (collaudo)">b12</div>
+<div class="bmark" title="build 13 (collaudo)">b13</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span></div>
@@ -980,16 +980,9 @@ function gib(n){const s="leri tavo smindi queno malto riveso fando piltri smanco
 function ageKey(b){return b.age==="adults"?"adult":(b.age==="12+"?"teen":"kid")}
 function fbCls(b){return b.age==="adults"?"adult":(b.age==="12+"?"teen":"kid")}
 function ageTint(hex,age){
-  // colore copertina rielaborato per fascia: bambini vivaci, ragazzi tonalita mature, adulti sobri
-  if(typeof hex!=="string"||!/^#[0-9a-f]{6}$/i.test(hex))return hex;
-  const n=parseInt(hex.slice(1),16),r=(n>>16&255)/255,g=(n>>8&255)/255,bl=(n&255)/255;
-  const mx=Math.max(r,g,bl),mn=Math.min(r,g,bl),l=(mx+mn)/2,d=mx-mn;let h=0,s=0;
-  if(d){s=l>.5?d/(2-mx-mn):d/(mx+mn);
-    if(mx===r)h=(g-bl)/d+(g<bl?6:0);else if(mx===g)h=(bl-r)/d+2;else h=(r-g)/d+4;h*=60}
-  const k=age==="kid"?{sf:1.7,sa:.12,ls:.56}:age==="teen"?{sf:1.05,sa:.03,ls:.44}:{sf:.45,sa:.02,ls:.33};
-  s=Math.min(.95,Math.max(0,s*k.sf+k.sa));
-  const L=Math.min(.8,Math.max(.18,k.ls+(l-.5)*.5));
-  return "hsl("+Math.round(h)+" "+Math.round(s*100)+"% "+Math.round(L*100)+"%)";
+  // un UNICO colore per fascia d'eta (Andrea, 30 Nov 2026: uniformita grafica):
+  // Bambini = verde bosco, Ragazzi = oro, Adulti = terracotta (palette del sito, stessa delle chip)
+  return age==="kid"?"#3a6b4f":age==="teen"?"#b98a2f":"#c4664a";
 }
 function fbPage(b){
   if(b.type==="wish")return "\u2728";
