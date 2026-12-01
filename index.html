@@ -61,13 +61,13 @@
     padding:1.3rem .9rem 1.1rem;margin-bottom:1rem;
   }
   .toprow{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;max-width:46rem;margin:0 auto}
-  .logo{font-family:var(--font-head);font-size:1.5rem;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:.45rem}
+  .logo{font-family:var(--font-head);font-size:1.5rem;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:.45rem;min-width:0;overflow:hidden;flex-shrink:1} /* b29: con l'ingrandimento testi di Firefox la riga andava a capo: ora il logo cede spazio invece di mandare i bottoni sotto */
   .logo .bk{color:var(--green);font-style:italic}
   .logo .mark{font-size:1.3rem}
   .logo .beta{font:700 .58rem system-ui,sans-serif;letter-spacing:.04em;color:var(--terra);border:1px solid var(--terra);border-radius:.4rem;padding:.08rem .32rem;background:var(--paper);margin-left:.15rem;align-self:center}
   /* terzina uniforme lingua · QR · tema: UNA regola condivisa, compatta — mai farli divergere (lezione Berlin Events, 2 Nov: su Firefox il tema andava a capo) */
-  .langSel,.qrBtn,.themeBtn{font-size:.78rem;border:1px solid var(--line);border-radius:.45rem;padding:.26rem .45rem;background:var(--card);color:var(--ink);height:1.7rem;line-height:1.2;flex-shrink:0}
-  .langSel{margin-left:auto;flex-shrink:1;padding-left:.3rem;padding-right:.3rem;min-width:0} /* comprimibile: su Firefox la select è più larga e la riga andava a capo (b28) */
+  .langSel,.qrBtn,.themeBtn{font-size:.78rem;border:1px solid var(--line);border-radius:.45rem;padding:.26rem .45rem;background:var(--card);color:var(--ink);height:1.7rem;line-height:1.2;flex-shrink:1;min-width:0} /* b29: tutti comprimibili, cosi' la riga regge anche l'ingrandimento testi di Firefox */
+  .langSel{margin-left:auto;flex-shrink:3;padding-left:.25rem;padding-right:.25rem;min-width:0} /* cede per primo: su Firefox la select e' piu' larga e con lo zoom testi la riga andava a capo (b28-b29) */
   .langSel:focus{font-size:1rem} /* iOS: no auto-zoom al focus (16px al momento del tap) */
   .qrBtn{display:inline-flex;align-items:center;justify-content:center;padding:.26rem .5rem}
   .qrBtn svg{width:14px;height:14px;display:block}
@@ -334,7 +334,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 28 (fix: riga header non va piu' a capo su Firefox, pillola Beta compatta su schermi stretti)">b28</div>
+<div class="bmark" title="build 29 (fix zoom testi Firefox: header a prova di ingrandimento, ogni elemento cede spazio invece di andare a capo)">b29</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
