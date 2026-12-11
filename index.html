@@ -336,7 +336,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 36 (pulsante account: pallino verde se sei dentro + badge notifiche per tutti: richieste da rispondere e prestiti scaduti; per l\'admin anche la coda)">b36</div>
+<div class="bmark" title="build 37 (badge notifiche: recupero dal token scaduto come la scheda + diagnostica #dbg senza console)">b37</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -527,31 +527,49 @@ async function sbBoot(){
   if(!SESS||!SESS.expires_at){ SESS=null; }
   else if(Date.now()>SESS.expires_at){ if(!(await sbRefresh())){ SESS=null; sbClearSession(); } }
 }
-async function accBadge(){ // b36: pallino verde se connesso + badge notifiche per TUTTI (richieste in attesa della mia risposta, prestiti attivi da restituire scaduti; per l'admin anche la coda di moderazione). RLS: ognuno vede solo il proprio.
+async function accBadge(){ // b36: pallino verde se connesso + badge notifiche per TUTTI (richieste in attesa della mia risposta, prestiti attivi da restituire scaduti; per l'admin anche la coda di moderazione). RLS: ognuno vede solo il proprio. b37: recupero dal 401 come la scheda account (refresh + 1 retry) + diagnostica #dbg senza console.
   const btn=$("userBtn");
   try{
     if(!btn) return;
-    if(!SESS||!SESS.user||!SESS.user.id){ btn.classList.remove("in","hasn"); delete btn.dataset.n; return; }
+    const dbg=location.hash.indexOf("dbg")>=0; // b37: aprire la pagina con #dbg per vedere i conteggi grezzi in un toast (niente console, funziona dal telefono)
+    if(!SESS||!SESS.user||!SESS.user.id){ btn.classList.remove("in","hasn"); delete btn.dataset.n; if(dbg) toast("DBG badge: nessuna sessione",12000); return; }
     btn.classList.add("in");
     if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); }
-    if(!SESS||!SESS.access_token) return;
-    const h={apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"};
+    if(!SESS||!SESS.access_token){ if(dbg) toast("DBG badge: token assente dopo refresh",12000); return; }
+    const hh=()=>({apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"});
     const me=encodeURIComponent(SESS.user.id);
     const today=new Date().toISOString().slice(0,10);
-    const [rq,ov]=await Promise.all([
-      fetch(SB_URL+"/rest/v1/loan_requests?select=id&books!inner(id)&books.owner_id=eq."+me+"&status=eq.waiting",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
-      fetch(SB_URL+"/rest/v1/loans?select=id&borrower_id=eq."+me+"&status=eq.active&due_at=lt."+today,{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])
-    ]);
+    const dbgC={rq:"?",ov:"?",mod:"-",code:"?"};
+    // le due query REST: se il token e' scaduto a mia insaputa (401) rinfresco e riprovo UNA volta, come fa la scheda account
+    const qRq=async(retry)=>{
+      const r=await fetch(SB_URL+"/rest/v1/loan_requests?select=id&books!inner(id)&books.owner_id=eq."+me+"&status=eq.waiting",{headers:hh()});
+      dbgC.code=r.status;
+      if(r.status===401&&!retry&&await sbRefresh()) return qRq(true);
+      const j=r.ok?await r.json():[];
+      dbgC.rq=Array.isArray(j)?j.length:("err "+r.status);
+      return Array.isArray(j)?j:[];
+    };
+    const qOv=async(retry)=>{
+      const r=await fetch(SB_URL+"/rest/v1/loans?select=id&borrower_id=eq."+me+"&status=eq.active&due_at=lt."+today,{headers:hh()});
+      dbgC.code=r.status;
+      if(r.status===401&&!retry&&await sbRefresh()) return qOv(true);
+      const j=r.ok?await r.json():[];
+      dbgC.ov=Array.isArray(j)?j.length:("err "+r.status);
+      return Array.isArray(j)?j:[];
+    };
+    const [rq,ov]=await Promise.all([qRq(false),qOv(false)]);
     let n=rq.length+ov.length;
     if(SESS.user.id===ADMIN_ID){ // l'admin vede anche la coda di moderazione nello stesso conteggio
       try{
-        const r=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:h,body:JSON.stringify({action:"list"})});
-        if(r.ok){ const j=await r.json(); n+=((j.books||[]).length)+((j.wishes||[]).length); }
-      }catch(e){}
+        const r=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:hh(),body:JSON.stringify({action:"list"})});
+        if(r.ok){ const j=await r.json(); dbgC.mod=((j.books||[]).length)+((j.wishes||[]).length); n+=dbgC.mod; }
+        else dbgC.mod="err "+r.status;
+      }catch(e){ dbgC.mod="err"; }
     }
     if(n>0){ btn.dataset.n=String(n); btn.classList.add("hasn"); }
     else{ btn.classList.remove("hasn"); delete btn.dataset.n; }
-  }catch(e){ /* silenzioso: il badge e' un aiuto, la coda vera vive nella scheda account */ }
+    if(dbg) toast("DBG badge: richieste "+dbgC.rq+" · scaduti "+dbgC.ov+" · coda "+dbgC.mod+" · http "+dbgC.code,15000);
+  }catch(e){ if(location.hash.indexOf("dbg")>=0) toast("DBG badge ERRORE: "+(e&&e.message||e),15000); /* silenzioso senza #dbg: il badge e' un aiuto, la coda vera vive nella scheda account */ }
 }
 async function acctSheet(retried){
   const t=T[S.lang];
