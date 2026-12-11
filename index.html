@@ -25,7 +25,7 @@
 <style>
   :root{
     --paper:#faf6ef; --card:#fffdf8; --ink:#2f2a24; --mut:#8a8070; --line:#e8e0d0;
-    --green:#3a6b4f; --greendk:#2c5239; --greenbg:#eef4ec; --greenline:#cdddcd;
+    --green:#3a6b4f; --greendk:#2c5239; --greenbg:#eef4ec; --greenline:#cdddcd; --greenbgx:#f6faf5;
     --terra:#c4664a; --terrabg:#faf0e8; --terraline:#ecd5c5;
     --gold:#b98a2f; --goldbg:#f6eedd;
     --radius:.85rem;
@@ -35,7 +35,7 @@
   }
   :root.dark{
     --paper:#211d17; --card:#2a251d; --ink:#ece5d8; --mut:#a19681; --line:#3d362a;
-    --green:#8fc4a5; --greendk:#a9d5bb; --greenbg:#24312a; --greenline:#3a5245;
+    --green:#8fc4a5; --greendk:#a9d5bb; --greenbg:#24312a; --greenline:#3a5245; --greenbgx:#2a362f;
     --terra:#e0937a; --terrabg:#32261f; --terraline:#4d3a2e;
     --gold:#d4b25e; --goldbg:#35301e;
     --shadow:0 1px 3px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.35);
@@ -82,7 +82,7 @@
   .pillb.no{border-color:var(--mut);color:var(--mut)}
   #userBtn.hasn::after{content:attr(data-n);position:absolute;top:-.42rem;right:-.38rem;background:#ae2a56;color:#fff;font:.58rem/0.95rem system-ui,sans-serif;font-weight:700;min-width:.95rem;height:.95rem;border-radius:1rem;display:flex;align-items:center;justify-content:center;padding:0 .22rem;box-sizing:border-box}
   :root.dark #userBtn.hasn::after{background:#e57ba3;color:#211d17}
-  #userBtn.in,.acctHint.in{background:var(--goldbg);border-color:var(--gold);color:var(--gold)} /* b52: stato LOGGATO = ORO VELATO (nuova var --goldbg, chiaro #f6eedd / scuro #35301e) + bordo e testo oro: famiglia cromatica propria, non confonde col CTA verde pieno, non esiste altrove come stato */
+  #userBtn.in,.acctHint.in{background:var(--greenbgx);border-color:var(--green);color:var(--green)} /* b53: stato LOGGATO = verde come in b50 ma sfondo ancora PIU CHIARO (nuova var --greenbgx, #f6faf5 chiaro / #2a362f scuro) + bordo verde netto + testo verde */
   .tagRow{display:block;margin-top:.15rem;max-width:46rem;margin-left:auto;margin-right:auto} /* b44: contenitore a blocchi, la pillola FLOAT: il testo le scorre intorno, le righe successive usano tutta la larghezza */
   .tagRow::after{content:"";display:block;clear:both} /* b44: il contenitore contiene anche la pillola se la tagline e' piu' corta */
   .tagRow .tagline{margin:0;padding-top:.55rem;max-width:none} /* b44: la tagline parte piu' in basso della pillola (la incornicia da sotto) e va a capo a tutta larghezza */
@@ -340,7 +340,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 52 (loggato = oro velato: fondo goldbg nuovo + bordo e testo oro)">b52</div>
+<div class="bmark" title="build 53 (loggato = verde, sfondo extra chiaro greenbgx + bordo verde netto)">b53</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
