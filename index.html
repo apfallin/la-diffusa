@@ -84,6 +84,7 @@
   :root.dark #userBtn.hasn::after{background:#e57ba3;color:#211d17}
   #userBtn.in::before{content:"";position:absolute;bottom:-.14rem;left:-.14rem;width:.5rem;height:.5rem;border-radius:50%;background:#42694f;box-shadow:0 0 0 2px var(--paper)} /* b36: pallino verde = sei dentro */
   :root.dark #userBtn.in::before{background:#8fbf9c;box-shadow:0 0 0 2px var(--paper)}
+  .acctHint{display:block;width:100%;box-sizing:border-box;text-align:right;font:.68rem/1.25 system-ui,sans-serif;color:var(--mut);background:transparent;border:0;padding:0;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-height:.85rem} /* b40: didascalia di stato del 👤, riga dedicata sotto la toprow: niente sbordi, testo lungo troncato con ellissi */
   .bmark{position:fixed;top:.35rem;right:.45rem;z-index:99;font:700 .6rem system-ui,sans-serif;color:var(--terra);border:1px solid var(--terra);border-radius:.4rem;padding:.05rem .3rem;background:var(--paper);opacity:.75;pointer-events:none}
   .flbl{font-size:.8rem;color:var(--mut);margin:.65rem 0 .15rem;display:block}
   .fin{width:100%;font-size:1rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
@@ -336,7 +337,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 39 (notifica in-app: il richiedente vede sul badge e nella scheda quando un suo prestito e' stato approvato e non ancora aperto)">b39</div>
+<div class="bmark" title="build 40 (didascalia di stato dell'account sotto la riga dell'header: Login non effettuato / Account · email mascherata, cliccabile)">b40</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -349,6 +350,7 @@
     <button id="themeBtn" class="themeBtn" aria-label="Tema">🌙</button>
     <button id="userBtn" class="themeBtn" aria-label="Account">👤</button>
   </div>
+  <button id="acctHint" class="acctHint" aria-live="polite"></button>
   <p class="tagline" id="tagline"></p>
 </div>
 <div id="qrPanel" class="qrPanel" role="dialog" aria-label="QR">
@@ -520,6 +522,11 @@ async function sbLogout(){
   if(s&&s.access_token) fetch(SB_URL+"/auth/v1/signout",{method:"POST",headers:sbHeaders(s.access_token)}).catch(function(){});
   sbClearSession(); SESS=null;
 }
+function acctHintUpd(){ // b40: didascalia di stato sotto il 👤 ("Login non effettuato" / "Account · email mascherata")
+  const el=$("acctHint"); if(!el) return;
+  const t=T[S.lang];
+  el.textContent = (SESS&&SESS.user&&SESS.user.email) ? t.hintAcc+" · "+emMask(SESS.user.email) : t.hintNo;
+}
 async function sbBoot(){
   const q=new URLSearchParams(location.search);
   if(q.get("code")){ try{ await sbExchange(q.get("code")); history.replaceState(null,"",location.pathname); }catch(e){} }
@@ -669,7 +676,7 @@ async function acctSheet(retried){
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secLoans}</div>`+lnHtml+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secMine}</div>`+myqHtml+modHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
-    $("acctOut").addEventListener("click",async function(){ await sbLogout(); accBadge(); closeSheet(); toast(t.accTitle+" ✔"); });
+    $("acctOut").addEventListener("click",async function(){ await sbLogout(); accBadge(); acctHintUpd(); closeSheet(); toast(t.accTitle+" ✔"); });
     // b39: le approvazioni nuove mostrate al richiedente si segnano come viste (funzione SECURITY DEFINER: solo borrower_seen_at, solo il proprio prestito) e il badge si aggiorna
     const unseen=ln.filter(l=>l.lender_id!==SESS.user.id&&!l.borrower_seen_at);
     if(unseen.length) Promise.all(unseen.map(l=>sbSend("POST","rpc/mark_loan_seen",{p_loan_id:l.id}).catch(()=>{}))).then(()=>accBadge()).catch(()=>{});
@@ -948,13 +955,13 @@ const T = {
   }
 };
 
-Object.assign(T.it,{accTitle:"Il mio account",accIntro:"Lascia la tua email: ti inviamo un link per entrare. Niente password, niente account Google: va bene qualsiasi email.",accSend:"Inviami il link",accSent:"Link inviato! Controlla la tua email (anche nello spam) e clicca sul collegamento per entrare.",accErr:"Invio non riuscito, riprova tra un po'.",accLogout:"Esci",accMine:"I miei libri",accNone:"Non hai ancora offerte né desideri sullo scaffale.",accPend:"\u23f3 in revisione",accLent:"\ud83d\udcd5 in prestito",accAvail:"\u2705 disponibile",accWish:"\u2728 desiderio",accRej:"non approvato",accHi:"Ciao"});
-Object.assign(T.de,{accTitle:"Mein Account",accIntro:"Gib deine E-Mail ein: wir schicken dir einen Link zum Anmelden. Kein Passwort, kein Google-Konto: jede E-Mail funktioniert.",accSend:"Link senden",accSent:"Link gesendet! Pr\u00fcfe dein Postfach (auch den Spam-Ordner) und klicke auf den Link.",accErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",accLogout:"Abmelden",accMine:"Meine B\u00fccher",accNone:"Du hast noch keine Angebote oder W\u00fcnsche im Regal.",accPend:"\u23f3 in Pr\u00fcfung",accLent:"\ud83d\udcd5 verliehen",accAvail:"\u2705 verf\u00fcgbar",accWish:"\u2728 Wunsch",accRej:"abgelehnt",accHi:"Hallo"});
+Object.assign(T.it,{accTitle:"Il mio account",accIntro:"Lascia la tua email: ti inviamo un link per entrare. Niente password, niente account Google: va bene qualsiasi email.",accSend:"Inviami il link",accSent:"Link inviato! Controlla la tua email (anche nello spam) e clicca sul collegamento per entrare.",accErr:"Invio non riuscito, riprova tra un po'.",accLogout:"Esci",accMine:"I miei libri",accNone:"Non hai ancora offerte né desideri sullo scaffale.",accPend:"\u23f3 in revisione",accLent:"\ud83d\udcd5 in prestito",accAvail:"\u2705 disponibile",accWish:"\u2728 desiderio",accRej:"non approvato",accHi:"Ciao",hintNo:"Login non effettuato",hintAcc:"Account"});
+Object.assign(T.de,{accTitle:"Mein Account",accIntro:"Gib deine E-Mail ein: wir schicken dir einen Link zum Anmelden. Kein Passwort, kein Google-Konto: jede E-Mail funktioniert.",accSend:"Link senden",accSent:"Link gesendet! Pr\u00fcfe dein Postfach (auch den Spam-Ordner) und klicke auf den Link.",accErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",accLogout:"Abmelden",accMine:"Meine B\u00fccher",accNone:"Du hast noch keine Angebote oder W\u00fcnsche im Regal.",accPend:"\u23f3 in Pr\u00fcfung",accLent:"\ud83d\udcd5 verliehen",accAvail:"\u2705 verf\u00fcgbar",accWish:"\u2728 Wunsch",accRej:"abgelehnt",accHi:"Hallo",hintNo:"Nicht angemeldet",hintAcc:"Konto"});
 // ---- i18n prestiti in-app (fase 2) ----
 Object.assign(T.it,{reqTitle:"Richiedi in prestito",reqBtn:"\ud83d\udce8 Richiedi in prestito",reqSend:"Invia la richiesta",reqSent:"Richiesta inviata! Chi ha il libro la vedr\u00e0 nel suo account e ti risponder\u00e0 qui.",reqErr:"Invio non riuscito, riprova tra un po'.",reqOwn:"Questo libro risulta tuo: non puoi richiederlo in prestito.",reqDenied:"Rifiutato dal server: forse il libro è tuo, o sei loggato con l'altro account (vedi 👤 l'email attiva).",reqBad:"Invio non riuscito per un problema di dati: riprova tra un po'.",secReq:"Richieste per i tuoi libri",secReqNone:"Nessuna richiesta in attesa.",secLoans:"Prestiti attivi",loansNone:"Nessun prestito in corso.",due:"fino al",retBtn:"\ud83d\udcd5 Segna restituito",retConfirm:"Confermi?",retDone:"Restituito! Il libro è di nuovo disponibile: grazie. Se vuoi metterlo in pausa o ritirarlo, usa i bottoni accanto al titolo in I miei libri.",reqYes:"\u2705 Presto",reqNo:"Non adesso",reqDone:"Prestito registrato! Ora vedete i rispettivi contatti qui sotto.",reqDecl:"Risposta inviata: il libro resta sullo scaffale.",secMine:"Le tue richieste",statW:"\u23f3 in attesa di risposta",statD:"non adesso",accNew:"approvata! scrivi al prestatore \u2192"});
 Object.assign(T.de,{reqTitle:"Ausleihen anfragen",reqBtn:"\ud83d\udce8 Ausleihen anfragen",reqSend:"Anfrage senden",reqSent:"Anfrage gesendet! Die Person mit dem Buch sieht sie in ihrem Konto und antwortet dir hier.",reqErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",reqOwn:"Dieses Buch scheint deins zu sein: du kannst es nicht selbst ausleihen.",reqDenied:"Vom Server abgelehnt: vielleicht ist das Buch deins, oder du bist mit dem anderen Konto angemeldet (aktive E-Mail in 👤).",reqBad:"Senden wegen eines Datenproblems fehlgeschlagen: sp\u00e4ter noch einmal versuchen.",secReq:"Anfragen zu deinen B\u00fcchern",secReqNone:"Keine offenen Anfragen.",secLoans:"Aktive Ausleihen",loansNone:"Keine laufende Ausleihe.",due:"bis zum",retBtn:"\ud83d\udcd5 Als zur\u00fcckgegeben markieren",retConfirm:"Sicher?",retDone:"Zurückgegeben! Das Buch ist wieder verfügbar: danke. Zum Pausieren oder Zurückziehen benutze die Buttons neben dem Titel in Meine Bücher.",reqYes:"\u2705 Verleihen",reqNo:"Nicht jetzt",reqDone:"Ausleihe registriert! Ihr seht jetzt unten die jeweiligen Kontakte.",reqDecl:"Antwort gesendet: das Buch bleibt im Regal.",secMine:"Deine Anfragen",statW:"\u23f3 wartet auf Antwort",statD:"nicht jetzt",accNew:"genehmigt! schreib der Person \u2192"});
 Object.assign(T.en,{reqTitle:"Request to borrow",reqBtn:"\ud83d\udce8 Request to borrow",reqSend:"Send the request",reqSent:"Request sent! The person who has the book will see it in their account and answer here.",reqErr:"Could not send, please try again later.",reqOwn:"This book seems to be yours: you can't borrow your own book.",reqDenied:"Rejected by the server: the book may be yours, or you're logged in with the other account (see 👤 for the active email).",reqBad:"Could not send due to a data problem: please try again later.",secReq:"Requests for your books",secReqNone:"No pending requests.",secLoans:"Active loans",loansNone:"No loan in progress.",due:"until",retBtn:"\ud83d\udcd5 Mark returned",retConfirm:"Sure?",retDone:"Returned! The book is available again: thank you. To pause or withdraw it, use the buttons next to the title in My books.",reqYes:"\u2705 Lend it",reqNo:"Not now",reqDone:"Loan registered! You can now see each other's contacts below.",reqDecl:"Answer sent: the book stays on the shelf.",secMine:"Your requests",statW:"\u23f3 waiting for an answer",statD:"not now",accNew:"approved! message the lender \u2192"});
-Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will send you a link to sign in. No password, no Google account: any email works.",accSend:"Send me the link",accSent:"Link sent! Check your inbox (including spam) and click the link to sign in.",accErr:"Could not send the link, please try again later.",accLogout:"Sign out",accMine:"My books",accNone:"You have no offers or wishes on the shelf yet.",accPend:"\u23f3 under review",accLent:"\ud83d\udcd5 on loan",accAvail:"\u2705 available",accWish:"\u2728 wish",accRej:"not approved",accHi:"Hi"});
+Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will send you a link to sign in. No password, no Google account: any email works.",accSend:"Send me the link",accSent:"Link sent! Check your inbox (including spam) and click the link to sign in.",accErr:"Could not send the link, please try again later.",accLogout:"Sign out",accMine:"My books",accNone:"You have no offers or wishes on the shelf yet.",accPend:"\u23f3 under review",accLent:"\ud83d\udcd5 on loan",accAvail:"\u2705 available",accWish:"\u2728 wish",accRej:"not approved",accHi:"Hi",hintNo:"Not signed in",hintAcc:"Account"});
 Object.assign(T.it,{accPaused:"⏸ in pausa",accWd:"tolto dallo scaffale",btnPause:"⏸ Pausa",btnResume:"▶ Riattiva",btnWithdraw:"Ritira",btnReprop:"Riproponi",pausaDone:"In pausa: il libro non appare più sullo scaffale. ▶ Riattiva per rimetterlo.",pausaBack:"Di nuovo sullo scaffale ✔",wdDone:"Libro ritirato dallo scaffale: se vuoi, lo riproponi quando vuoi.",repropDone:"Riproposto! È di nuovo in revisione: torna sullo scaffale appena approvato."});
 Object.assign(T.de,{accPaused:"⏸ pausiert",accWd:"vom Regal zurückgezogen",btnPause:"⏸ Pause",btnResume:"▶ Aktivieren",btnWithdraw:"Zurückziehen",btnReprop:"Erneut vorschlagen",pausaDone:"Pausiert: das Buch steht nicht mehr im Regal. ▶ Aktivieren stellt es wieder ein.",pausaBack:"Wieder im Regal ✔",wdDone:"Buch vom Regal zurückgezogen: du kannst es jederzeit erneut vorschlagen.",repropDone:"Erneut vorgeschlagen! Es ist wieder in Prüfung und kommt nach Freigabe ins Regal."});
 Object.assign(T.en,{accPaused:"⏸ paused",accWd:"off the shelf",btnPause:"⏸ Pause",btnResume:"▶ Resume",btnWithdraw:"Withdraw",btnReprop:"Re-propose",pausaDone:"Paused: the book is off the shelf. ▶ Resume puts it back.",pausaBack:"Back on the shelf ✔",wdDone:"Book withdrawn from the shelf: you can re-propose it whenever you like.",repropDone:"Re-proposed! It is under review again and returns to the shelf once approved."});
@@ -1253,6 +1260,7 @@ function applyLang(){
   document.documentElement.lang=S.lang;
   $("langSel").value=S.lang; // riflette lingua auto-rilevata o salvata
   $("tagline").textContent=t.tagline;
+  acctHintUpd(); // b40: la didascalia si ritraduce col cambio lingua
   $("howTitle").textContent=t.howTitle;
   $("qrTitle").textContent=t.qrTitle;
   $("qrBtn").setAttribute("aria-label",t.qrTitle); $("qrBtn").title=t.qrTitle;
@@ -1425,7 +1433,8 @@ $("langSel").addEventListener("change",e=>{S.lang=e.target.value;try{store.setIt
 
 applyLang();
 try{ $("userBtn").addEventListener("click",acctSheet); }catch(e){} // passo 2: area "Il mio account / I miei libri"
-sbBoot().then(accBadge); // passo 2: auth (link magico) + pallino stato + badge notifiche (b36)
+try{ $("acctHint").addEventListener("click",acctSheet); }catch(e){} // b40: la didascalia apre la scheda come il 👤
+sbBoot().then(()=>{ accBadge(); acctHintUpd(); }); // passo 2: auth (link magico) + pallino stato + badge notifiche (b36) + didascalia account (b40)
 sbLoad(); // passo 2: catalogo dal database (fallback: seed locale se vuoto/offline)
 
 // Some mobile browsers (e.g. Firefox Android) restore form controls after a reload or
