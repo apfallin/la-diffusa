@@ -87,7 +87,7 @@
   .tagRow::after{content:"";display:block;clear:both} /* b44: il contenitore contiene anche la pillola se la tagline e' piu' corta */
   .tagRow .tagline{margin:0;padding-top:.55rem;max-width:none} /* b44: la tagline parte piu' in basso della pillola (la incornicia da sotto) e va a capo a tutta larghezza */
   .acctHint{float:right;margin-left:.45rem;font:.78rem/1.2 system-ui,sans-serif;border:1px solid var(--line);border-radius:.45rem;padding:.26rem .45rem;background:var(--card);color:var(--ink);cursor:pointer;max-width:52%;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis} /* b44: pillola gemella dei bottoni, float a destra subito sotto il 👤: mai sborda (ellissi) */
-  .bmark{position:fixed;top:.08rem;right:.12rem;z-index:99;font:700 .5rem system-ui,sans-serif;color:var(--terra);border:1px solid var(--terra);border-radius:.35rem;padding:.02rem .18rem;background:var(--paper);opacity:.6;pointer-events:none} /* b55: piu piccola e a filo del bordo: non copre il 👤 e le badge di notifica */
+  .bmark{position:fixed;top:.12rem;right:.14rem;z-index:99;font:700 .58rem system-ui,sans-serif;color:var(--terra);border:1px solid var(--terra);border-radius:.38rem;padding:.03rem .24rem;background:var(--paper);opacity:1;pointer-events:none} /* b56: composta ma leggibile (Andrea: b55 troppo piccola), opacita piena, sempre a filo senza coprire il 👤 */
   .flbl{font-size:.8rem;color:var(--mut);margin:.65rem 0 .15rem;display:block}
   .fin{width:100%;font-size:1rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
   .fsel{width:100%;font-size:1rem;padding:.55rem .45rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
@@ -339,7 +339,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 55 (badge build piu piccola e a filo del bordo, non copre account e notifiche)">b55</div>
+<div class="bmark" title="build 56 (badge build leggibile, opacita piena, a filo del bordo)">b56</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
