@@ -82,6 +82,8 @@
   #userBtn{position:relative}
   #userBtn.hasn::after{content:attr(data-n);position:absolute;top:-.42rem;right:-.38rem;background:#ae2a56;color:#fff;font:.58rem/0.95rem system-ui,sans-serif;font-weight:700;min-width:.95rem;height:.95rem;border-radius:1rem;display:flex;align-items:center;justify-content:center;padding:0 .22rem;box-sizing:border-box}
   :root.dark #userBtn.hasn::after{background:#e57ba3;color:#211d17}
+  #userBtn.in::before{content:"";position:absolute;bottom:-.14rem;left:-.14rem;width:.5rem;height:.5rem;border-radius:50%;background:#42694f;box-shadow:0 0 0 2px var(--paper)} /* b36: pallino verde = sei dentro */
+  :root.dark #userBtn.in::before{background:#8fbf9c;box-shadow:0 0 0 2px var(--paper)}
   .bmark{position:fixed;top:.35rem;right:.45rem;z-index:99;font:700 .6rem system-ui,sans-serif;color:var(--terra);border:1px solid var(--terra);border-radius:.4rem;padding:.05rem .3rem;background:var(--paper);opacity:.75;pointer-events:none}
   .flbl{font-size:.8rem;color:var(--mut);margin:.65rem 0 .15rem;display:block}
   .fin{width:100%;font-size:1rem;padding:.55rem .7rem;border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink);margin:.1rem 0}
@@ -334,7 +336,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 35 (✏️ post-approvazione: l\'admin corregge anche i libri gia approvati, dal pulsante nella scheda)">b35</div>
+<div class="bmark" title="build 36 (pulsante account: pallino verde se sei dentro + badge notifiche per tutti: richieste da rispondere e prestiti scaduti; per l\'admin anche la coda)">b36</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -525,17 +527,28 @@ async function sbBoot(){
   if(!SESS||!SESS.expires_at){ SESS=null; }
   else if(Date.now()>SESS.expires_at){ if(!(await sbRefresh())){ SESS=null; sbClearSession(); } }
 }
-async function modBadge(){ // badge pending sul bottone account (solo admin; l'Edge Function ri-verifica il JWT)
+async function accBadge(){ // b36: pallino verde se connesso + badge notifiche per TUTTI (richieste in attesa della mia risposta, prestiti attivi da restituire scaduti; per l'admin anche la coda di moderazione). RLS: ognuno vede solo il proprio.
   const btn=$("userBtn");
   try{
     if(!btn) return;
-    if(!SESS||!SESS.user||SESS.user.id!==ADMIN_ID){ btn.classList.remove("hasn"); delete btn.dataset.n; return; }
+    if(!SESS||!SESS.user||!SESS.user.id){ btn.classList.remove("in","hasn"); delete btn.dataset.n; return; }
+    btn.classList.add("in");
     if(SESS.expires_at-Date.now()<60000){ await sbRefresh(); }
     if(!SESS||!SESS.access_token) return;
-    const r=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"},body:JSON.stringify({action:"list"})});
-    if(!r.ok) return;
-    const j=await r.json();
-    const n=((j.books||[]).length)+((j.wishes||[]).length);
+    const h={apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"};
+    const me=encodeURIComponent(SESS.user.id);
+    const today=new Date().toISOString().slice(0,10);
+    const [rq,ov]=await Promise.all([
+      fetch(SB_URL+"/rest/v1/loan_requests?select=id&books!inner(id)&books.owner_id=eq."+me+"&status=eq.waiting",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/loans?select=id&borrower_id=eq."+me+"&status=eq.active&due_at=lt."+today,{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])
+    ]);
+    let n=rq.length+ov.length;
+    if(SESS.user.id===ADMIN_ID){ // l'admin vede anche la coda di moderazione nello stesso conteggio
+      try{
+        const r=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:h,body:JSON.stringify({action:"list"})});
+        if(r.ok){ const j=await r.json(); n+=((j.books||[]).length)+((j.wishes||[]).length); }
+      }catch(e){}
+    }
     if(n>0){ btn.dataset.n=String(n); btn.classList.add("hasn"); }
     else{ btn.classList.remove("hasn"); delete btn.dataset.n; }
   }catch(e){ /* silenzioso: il badge e' un aiuto, la coda vera vive nella scheda account */ }
@@ -630,7 +643,7 @@ async function acctSheet(retried){
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secLoans}</div>`+lnHtml+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secMine}</div>`+myqHtml+modHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
-    $("acctOut").addEventListener("click",async function(){ await sbLogout(); modBadge(); closeSheet(); toast(t.accTitle+" ✔"); });
+    $("acctOut").addEventListener("click",async function(){ await sbLogout(); accBadge(); closeSheet(); toast(t.accTitle+" ✔"); });
     const mcp=$("modCopy"); // il bottone vive nel DOM appena inserito: qui esiste (prima era null = bug b17)
     if(mcp&&modLogFn) mcp.addEventListener("click",async function(){
       this.disabled=true;
@@ -638,7 +651,7 @@ async function acctSheet(retried){
       catch(e){ toast(t.modErr); }
       this.disabled=false;
     });
-    const loanRefresh=async()=>{ await sbLoad(); renderAll(); acctSheet(true); };
+    const loanRefresh=async()=>{ accBadge(); await sbLoad(); renderAll(); acctSheet(true); }; // b36: aggiorna anche il badge dopo ogni azione prestito
     $("sheet").querySelectorAll("[data-act]").forEach(btn=>btn.addEventListener("click",async function(){
       const act=this.dataset.act; this.disabled=true;
       try{
@@ -703,7 +716,7 @@ async function acctSheet(retried){
         } else body={action:"set",table:this.dataset.tbl,id:this.dataset.mid,moderation:act==="approve"?"approved":"rejected"};
         const r=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"},body:JSON.stringify(body)});
         if(!r.ok) throw new Error("moderate "+r.status);
-        toast(act==="fixsave"?t.modFixed:t.modDone); await loanRefresh(); modBadge();
+        toast(act==="fixsave"?t.modFixed:t.modDone); await loanRefresh(); accBadge();
       }catch(e){ this.disabled=false; toast(t.modErr); }
     }));
   }
@@ -1383,7 +1396,7 @@ $("langSel").addEventListener("change",e=>{S.lang=e.target.value;try{store.setIt
 
 applyLang();
 try{ $("userBtn").addEventListener("click",acctSheet); }catch(e){} // passo 2: area "Il mio account / I miei libri"
-sbBoot().then(modBadge); // passo 2: auth (link magico) + badge pending per l'admin
+sbBoot().then(accBadge); // passo 2: auth (link magico) + pallino stato + badge notifiche (b36)
 sbLoad(); // passo 2: catalogo dal database (fallback: seed locale se vuoto/offline)
 
 // Some mobile browsers (e.g. Firefox Android) restore form controls after a reload or
