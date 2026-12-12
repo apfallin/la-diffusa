@@ -78,7 +78,7 @@
   .sheet .secttl{display:flex;align-items:center;gap:.4rem;cursor:pointer;user-select:none;-webkit-user-select:none;border:1px solid var(--line);border-radius:.55rem;background:var(--card);padding:.28rem .55rem;margin:.45rem 0 .2rem;font-size:.82rem} /* b61: pillole piu' basse e titolo piu' piccolo; b60: box cliccabili, .sheet per la specificita' */
   .sheet .secttl:active{background:var(--paper)}
   .sheet .secttl .seccnt{font:700 .68rem/1.1 system-ui,sans-serif;color:var(--mut)} /* b62: contatore senza bordo: meno scatole, silenzio visivo */
-  .sheet .secttl .secico{font-size:.8rem;line-height:1} /* b62: icona piccola e minimale nella pillola sezione */
+  .sheet .mrow .pillb{font:.68rem system-ui,sans-serif;padding:.1rem .4rem;border-radius:.42rem} /* b63: pulsanti d-azione nelle righe (Pausa/Ritira/Presto...) piu piccoli e quieti */
   .sheet .secttl .seccaret{margin-left:auto;display:inline-block;font-size:.85rem;color:var(--terra);transition:transform .15s} /* b60: freccia a destra, grande, terracotta: l'affordance del menu */
   .sheet .secttl.closed .seccaret{transform:rotate(-90deg)}
   .mstat{font-size:.68rem;color:var(--mut);flex-shrink:0;text-align:right}
@@ -344,7 +344,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 62 (scheda account: silenzio e distacco + icone sezioni)">b62</div>
+<div class="bmark" title="build 63 (scheda account: via icone, pulsanti riga piu piccoli, ordine alfabetico, prestiti per scadenza desc)">b63</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -629,7 +629,7 @@ async function acctSheet(retried){
       fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+me,{headers:h}).then(r=>{st.p=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];}),
       fetch(SB_URL+"/rest/v1/loan_requests?select=id,requester_id,duration,books!inner(id,title)&books.owner_id=eq."+me+"&status=eq.waiting&order=created_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
       fetch(SB_URL+"/rest/v1/loan_requests?select=id,status,books!inner(id,title)&requester_id=eq."+me+"&status=in.(waiting,declined)&order=created_at.desc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
-      fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,status,borrower_seen_at,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.active&order=due_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,status,borrower_seen_at,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.active&order=due_at.desc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]), // b63: dalla scadenza piu lontana alla piu vicina
       fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,returned_at,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.returned&order=returned_at.desc&limit=50",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]) // b58: cronologia prestiti passati
     ]);
     if(st.b==="401"||st.p==="401"){ if(!retried&&await sbRefresh()){ acctSheet(true); return; } sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
@@ -642,8 +642,8 @@ async function acctSheet(retried){
     const rejTxt=r=>r==="typos"?t.rejTypos:r==="duplicate"?t.rejDup:r==="inappropriate"?t.rejBad:r==="outofarea"?t.rejArea:"";
     const stat=b=> b.moderation==="withdrawn"?t.accWd : b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej+(b.mod_reason?" — "+rejTxt(b.mod_reason):"") : b.status==="lent"?t.accLent : b.status==="paused"?t.accPaused : t.accAvail;
     const acts=b=> b.moderation==="withdrawn"?`<button class="pillb" data-act="repropose" data-bid="${b.id}">${t.btnReprop}</button>` : (b.moderation==="pending"||b.moderation==="rejected"||b.status==="lent")?" " : b.status==="paused"?`<button class="pillb" data-act="unpause" data-bid="${b.id}">${t.btnResume}</button>` : `<button class="pillb" data-act="pause" data-bid="${b.id}">${t.btnPause}</button> <button class="pillb" data-act="withdraw" data-bid="${b.id}">${t.btnWithdraw}</button>`;
-    const rowsB=bs.map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}<br>${acts(b)}</span></div>`); // b60: libri e desideri in sezioni separate
-    const rowsW=ws.map(w=>`<div class="mrow"><span>✨ ${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej+(w.mod_reason?" — "+rejTxt(w.mod_reason):""):t.accWish}</span></div>`);
+    const rowsB=bs.slice().sort((a,b)=>String(a.title||"").localeCompare(String(b.title||""))).map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}<br>${acts(b)}</span></div>`); // b63: ordine alfabetico per ricerca visiva; b60: libri e desideri in sezioni separate
+    const rowsW=ws.slice().sort((a,b)=>String(a.title||"").localeCompare(String(b.title||""))).map(w=>`<div class="mrow"><span>✨ ${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej+(w.mod_reason?" — "+rejTxt(w.mod_reason):""):t.accWish}</span></div>`);
     const rqHtml=rq.length?rq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}${q.duration?" · "+esc(q.duration):""}</span><span class="mstat"><button class="pillb yes" data-act="lend" data-rid="${q.id}" data-bid="${q.books.id}" data-req="${q.requester_id}" data-dur="${esc(q.duration||"")}">${t.reqYes}</button> <button class="pillb no" data-act="decline" data-rid="${q.id}">${t.reqNo}</button></span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
     const lnHtml=ln.length?ln.map(l=>{ const other=l.lender_id===SESS.user.id?cp[l.borrower_id]:cp[l.lender_id]; const isL=l.lender_id===SESS.user.id; const isNew=!isL&&!l.borrower_seen_at; return `<div class="mrow"${isNew?' style="background:rgba(76,175,80,.15);border-radius:.6rem;padding:.15rem .3rem;margin:.15rem -.15rem"':""}><span>${isNew?"🔔 ":"📕 "}${esc(l.books.title)} · ${esc((other&&other.pseudonym)||"")} ${other&&other.contact_email?"<small>"+esc(other.contact_email)+"</small>":""} · ${t.due} ${loanFmtD(l.due_at)}</span><span class="mstat">${isL?`<button class="pillb yes" data-act="return" data-lid="${l.id}" data-bid="${l.book_id}">${t.retBtn}</button>`:(isNew?"🔔 "+t.accNew:t.accLent)}</span></div>`;}).join(""):`<div class="downer">${t.loansNone}</div>`;
     const myqHtml=myq.length?myq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}</span><span class="mstat">${q.status==="waiting"?t.statW:t.statD}</span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
@@ -686,17 +686,17 @@ async function acctSheet(retried){
     }
     $("sheet").innerHTML+=
       `<div class="downer" id="hiRow">${t.accHi}${nick?", <b>"+esc(nick)+"</b>":""} \ud83d\udc4b <button class="pillb" id="nickEdit" title="${t.nickEdit}" aria-label="${t.nickEdit}" style="font-size:.68rem;padding:.08rem .35rem">\u270f\ufe0f</button> <span style="font-size:.72rem;color:var(--mut)">\ud83d\udd12 ${esc(emMask(SESS.user.email))}</span></div>`+ // b58: pseudonimo modificabile (l'email resta il riferimento fisso)
-      `<div class="dtitle secttl closed" id="tMine" role="button" tabindex="0" aria-expanded="false"><span class="secico">\ud83d\udcda</span> ${t.accMine}<span class="seccnt">${bs.length}</span>${(nHome||nLent)?` <span style="font-weight:400;font-size:.72rem;color:var(--mut)">\u00b7 ${nHome} ${t.balHome}, ${nLent} ${t.balLent}</span>`:""}<span class="seccaret">\u25be</span></div>`+ // b60: box cliccabile, freccia a destra; b59: chiuso di default, bilancio visibile da chiuso
+      `<div class="dtitle secttl closed" id="tMine" role="button" tabindex="0" aria-expanded="false">${t.accMine}<span class="seccnt">${bs.length}</span>${(nHome||nLent)?` <span style="font-weight:400;font-size:.72rem;color:var(--mut)">\u00b7 ${nHome} ${t.balHome}, ${nLent} ${t.balLent}</span>`:""}<span class="seccaret">\u25be</span></div>`+ // b60: box cliccabile, freccia a destra; b59: chiuso di default, bilancio visibile da chiuso
       `<div id="sMine" hidden>`+(rowsB.length?rowsB.join(""):`<div class="downer">${t.mineNoneB}</div>`)+`</div>`+
-      `<div class="dtitle secttl closed" id="tWish" role="button" tabindex="0" aria-expanded="false"><span class="secico">\u2728</span> ${t.mineW}<span class="seccnt">${ws.length}</span><span class="seccaret">\u25be</span></div>`+ // b60: desideri separati dai libri
+      `<div class="dtitle secttl closed" id="tWish" role="button" tabindex="0" aria-expanded="false">${t.mineW}<span class="seccnt">${ws.length}</span><span class="seccaret">\u25be</span></div>`+ // b60: desideri separati dai libri
       `<div id="sWish" hidden>`+(rowsW.length?rowsW.join(""):`<div class="downer">${t.mineNoneW}</div>`)+`</div>`+
-      `<div class="dtitle secttl" id="tReq" role="button" tabindex="0" aria-expanded="true"><span class="secico">\ud83d\udce8</span> ${t.secReq}<span class="seccnt">${rq.length}</span><span class="seccaret">\u25be</span></div>`+ // b61: anche le sezioni d'azione diventano pillole uniformi, ma SEMPRE APERTE di default (reset a ogni riapertura della scheda)
+      `<div class="dtitle secttl" id="tReq" role="button" tabindex="0" aria-expanded="true">${t.secReq}<span class="seccnt">${rq.length}</span><span class="seccaret">\u25be</span></div>`+ // b61: anche le sezioni d'azione diventano pillole uniformi, ma SEMPRE APERTE di default (reset a ogni riapertura della scheda)
       `<div id="sReq">`+rqHtml+`</div>`+
-      `<div class="dtitle secttl" id="tLoans" role="button" tabindex="0" aria-expanded="true"><span class="secico">\ud83d\udcd5</span> ${t.secLoans}<span class="seccnt">${ln.length}</span><span class="seccaret">\u25be</span></div>`+
+      `<div class="dtitle secttl" id="tLoans" role="button" tabindex="0" aria-expanded="true">${t.secLoans}<span class="seccnt">${ln.length}</span><span class="seccaret">\u25be</span></div>`+
       `<div id="sLoans">`+lnHtml+`</div>`+
-      `<div class="dtitle secttl closed" id="tPast" role="button" tabindex="0" aria-expanded="false"><span class="secico">\ud83d\udcd7</span> ${t.secPast}<span class="seccnt">${hist.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
+      `<div class="dtitle secttl closed" id="tPast" role="button" tabindex="0" aria-expanded="false">${t.secPast}<span class="seccnt">${hist.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
       `<div id="sPast" hidden><div id="pastList"></div></div>`+
-      `<div class="dtitle secttl closed" id="tMyq" role="button" tabindex="0" aria-expanded="false"><span class="secico">\ud83d\udce4</span> ${t.secMine}<span class="seccnt">${myq.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
+      `<div class="dtitle secttl closed" id="tMyq" role="button" tabindex="0" aria-expanded="false">${t.secMine}<span class="seccnt">${myq.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
       `<div id="sMyq" hidden>`+myqHtml+`</div>`+modHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); accBadge(); acctHintUpd(); closeSheet(); toast(t.accTitle+" ✔"); });
