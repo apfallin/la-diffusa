@@ -344,7 +344,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 72 (richieste e prestiti passati sopravvivono all'eliminazione del libro: join non obbligatorio + titolo di riserva)">b72</div>
+<div class="bmark" title="build 73 (pillola: rifiuti non visti; sezione Le tue richieste auto-aperta con 🔔/verde sulle novità)">b73</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -559,7 +559,7 @@ async function accBadge(){ // b36: pallino verde se connesso + badge notifiche p
     const hh=()=>({apikey:SB_KEY,Authorization:"Bearer "+SESS.access_token,"Content-Type":"application/json"});
     const me=encodeURIComponent(SESS.user.id);
     const today=new Date().toISOString().slice(0,10);
-    const dbgC={rq:"?",ov:"?",nw:"?",mod:"-",code:"?"};
+    const dbgC={rq:"?",ov:"?",nw:"?",dc:"?",mod:"-",code:"?"};
     // le due query REST: se il token e' scaduto a mia insaputa (401) rinfresco e riprovo UNA volta, come fa la scheda account
     const qRq=async(retry)=>{
       const r=await fetch(SB_URL+"/rest/v1/loan_requests?select=id,books!inner(id)&books.owner_id=eq."+me+"&status=eq.waiting&order=created_at.asc",{headers:hh()}); // b38: embedding DENTRO il select, forma IDENTICA alla scheda account (provata funzionante); la variante con hint top-level separato restituiva 200 ma sempre 0 righe
@@ -585,8 +585,16 @@ async function accBadge(){ // b36: pallino verde se connesso + badge notifiche p
       dbgC.nw=Array.isArray(j)?j.length:("err "+r.status);
       return Array.isArray(j)?j:[];
     };
-    const [rq,ov,nw]=await Promise.all([qRq(false),qOv(false),qNew(false)]);
-    let n=rq.length+ov.length+nw.length;
+    const qDecl=async(retry)=>{ // b73: rifiuti non ancora visti dal richiedente (sia manuali sia da Elimina)
+      const r=await fetch(SB_URL+"/rest/v1/loan_requests?select=id&requester_id=eq."+me+"&status=eq.declined&requester_seen_at=is.null",{headers:hh()});
+      dbgC.code=r.status;
+      if(r.status===401&&!retry&&await sbRefresh()) return qDecl(true);
+      const j=r.ok?await r.json():[];
+      dbgC.dc=Array.isArray(j)?j.length:("err "+r.status);
+      return Array.isArray(j)?j:[];
+    };
+    const [rq,ov,nw,dc]=await Promise.all([qRq(false),qOv(false),qNew(false),qDecl(false)]);
+    let n=rq.length+ov.length+nw.length+dc.length;
     if(SESS.user.id===ADMIN_ID){ // l'admin vede anche la coda di moderazione nello stesso conteggio
       try{
         const r=await fetch(SB_URL+"/functions/v1/moderate",{method:"POST",headers:hh(),body:JSON.stringify({action:"list"})});
@@ -596,7 +604,7 @@ async function accBadge(){ // b36: pallino verde se connesso + badge notifiche p
     }
     if(n>0){ btn.dataset.n=String(n); btn.classList.add("hasn"); }
     else{ btn.classList.remove("hasn"); delete btn.dataset.n; }
-    if(dbg) toast("DBG badge: richieste "+dbgC.rq+" · scaduti "+dbgC.ov+" · nuove "+dbgC.nw+" · coda "+dbgC.mod+" · http "+dbgC.code,15000);
+    if(dbg) toast("DBG badge: richieste "+dbgC.rq+" · scaduti "+dbgC.ov+" · nuove "+dbgC.nw+" · risp "+dbgC.dc+" · coda "+dbgC.mod+" · http "+dbgC.code,15000);
   }catch(e){ if(location.hash.indexOf("dbg")>=0) toast("DBG badge ERRORE: "+(e&&e.message||e),15000); /* silenzioso senza #dbg: il badge e' un aiuto, la coda vera vive nella scheda account */ }
 }
 async function acctSheet(retried){
@@ -628,11 +636,12 @@ async function acctSheet(retried){
       fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+me,{headers:h}).then(r=>{st.w=String(r.status);return r.ok?r.json():[];}).then(a=>a.filter(x=>!x.owner_hidden)).catch(()=>{st.w="ERR";return [];}), // b69
       fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+me,{headers:h}).then(r=>{st.p=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];}),
       fetch(SB_URL+"/rest/v1/loan_requests?select=id,requester_id,duration,books!inner(id,title)&books.owner_id=eq."+me+"&status=eq.waiting&order=created_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
-      fetch(SB_URL+"/rest/v1/loan_requests?select=id,status,books(id,title)&requester_id=eq."+me+"&status=in.(waiting,declined)&order=created_at.desc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/loan_requests?select=id,status,requester_seen_at,books(id,title)&requester_id=eq."+me+"&status=in.(waiting,declined)&order=created_at.desc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
       fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,status,borrower_seen_at,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.active&order=due_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]), // b64: PRIMA le scadenze piu vicine (urgenza in cima), poi le piu lontane
       fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,returned_at,books(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.returned&order=returned_at.desc&limit=50",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]) // b58: cronologia prestiti passati
     ]);
     if(st.b==="401"||st.p==="401"){ if(!retried&&await sbRefresh()){ acctSheet(true); return; } sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
+    if(myqUnseen){ try{ sbSend("PATCH","loan_requests?requester_id=eq."+me+"&status=eq.declined&requester_seen_at=is.null",{requester_seen_at:new Date().toISOString()}); }catch(e3){} } // b73: mostrati = visti, la pillola si azzera al prossimo giro
     const cpIds=[...new Set(ln.map(l=>l.lender_id===SESS.user.id?l.borrower_id:l.lender_id))];
     const cp={};
     if(cpIds.length){ (await fetch(SB_URL+"/rest/v1/profiles?select=id,pseudonym,contact_email&id=in.("+cpIds.map(encodeURIComponent).join(",")+")",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])).forEach(p=>{cp[p.id]=p;}); }
@@ -647,7 +656,8 @@ async function acctSheet(retried){
     const rowsW=ws.slice().sort((a,b)=>String(a.title||"").localeCompare(String(b.title||""))).map(w=>`<div class="mrow"><span>${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej+(w.mod_reason?" — "+rejTxt(w.mod_reason):""):w.moderation==="withdrawn"?t.accWd:w.moderation==="approved"?"":t.accWish}</span><span>${actsW(w)}</span></div>`); // b68: approvato = nessuna etichetta (la sezione dice già che sono desideri); restano in revisione/non approvato/ritirato
     const rqHtml=rq.length?rq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}${q.duration?" · "+esc(q.duration):""}</span><span class="mstat"><button class="pillb yes" data-act="lend" data-rid="${q.id}" data-bid="${q.books.id}" data-req="${q.requester_id}" data-dur="${esc(q.duration||"")}">${t.reqYes}</button> <button class="pillb no" data-act="decline" data-rid="${q.id}">${t.reqNo}</button></span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
     const lnHtml=ln.length?ln.map(l=>{ const other=l.lender_id===SESS.user.id?cp[l.borrower_id]:cp[l.lender_id]; const isL=l.lender_id===SESS.user.id; const isNew=!isL&&!l.borrower_seen_at; return `<div class="mrow"${isNew?' style="background:rgba(76,175,80,.15);border-radius:.6rem;padding:.15rem .3rem;margin:.15rem -.15rem"':""}><span>${isNew?"🔔 ":"📕 "}${esc(l.books.title)} · ${esc((other&&other.pseudonym)||"")} ${other&&other.contact_email?"<small>"+esc(other.contact_email)+"</small>":""} · ${t.due} ${loanFmtD(l.due_at)}</span><span class="mstat">${isL?`<button class="pillb yes" data-act="return" data-lid="${l.id}" data-bid="${l.book_id}">${t.retBtn}</button>`:(isNew?"🔔 "+t.accNew:t.accLent)}</span></div>`;}).join(""):`<div class="downer">${t.loansNone}</div>`;
-    const myqHtml=myq.length?myq.map(q=>`<div class="mrow"><span>📖 ${esc((q.books&&q.books.title)||t.accGone)}</span><span class="mstat">${q.status==="waiting"?t.statW:t.statD}</span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
+    const myqUnseen=myq.some(q=>q.status==="declined"&&!q.requester_seen_at); // b73
+    const myqHtml=myq.length?myq.map(q=>{ const isD=q.status==="declined"&&!q.requester_seen_at; return `<div class="mrow"${isD?' style="background:rgba(76,175,80,.15);border-radius:.6rem;padding:.15rem .3rem;margin:.15rem -.15rem"':""}><span>${isD?"🔔 ":"📖 "}${esc((q.books&&q.books.title)||t.accGone)}</span><span class="mstat">${q.status==="waiting"?t.statW:t.statD}</span></div>`; }).join(""):`<div class="downer">${t.secReqNone}</div>`; // b73: rifiuti non visti con 🔔 e sfondo verde
     let modHtml="", modLogFn=null;
     if(SESS.user.id===ADMIN_ID){ // coda di moderazione (solo admin; l'Edge Function ri-verifica il JWT lato server)
       try{
@@ -697,8 +707,8 @@ async function acctSheet(retried){
       `<div id="sLoans">`+lnHtml+`</div>`+
       `<div class="dtitle secttl closed" id="tPast" role="button" tabindex="0" aria-expanded="false">${t.secPast}<span class="seccnt">${hist.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
       `<div id="sPast" hidden><div id="pastList"></div></div>`+
-      `<div class="dtitle secttl closed" id="tMyq" role="button" tabindex="0" aria-expanded="false">${t.secMine}<span class="seccnt">${myq.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
-      `<div id="sMyq" hidden>`+myqHtml+`</div>`+modHtml+
+      `<div class="dtitle secttl${myqUnseen?"":" closed"}" id="tMyq" role="button" tabindex="0" aria-expanded="${myqUnseen}">${t.secMine}<span class="seccnt">${myq.length}</span><span class="seccaret">\u25be</span></div>`+ // b59 richiudibile; b73 auto-aperta se ci sono rifiuti non visti
+      `<div id="sMyq"${myqUnseen?"":" hidden"}>`+myqHtml+`</div>`+modHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); accBadge(); acctHintUpd(); closeSheet(); toast(t.accTitle+" ✔"); });
     // b58: cronologia prestiti passati (ultime 5 + mostra tutto / mostra meno)
