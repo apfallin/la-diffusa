@@ -339,7 +339,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 57 (fix: fallback titolo scheda escapato)">b57</div>
+<div class="bmark" title="build 58 (scheda account v2: bilancio, cronologia, pseudonimo)">b58</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -618,19 +618,22 @@ async function acctSheet(retried){
     const h=sbHeaders(SESS.access_token);
     const me=encodeURIComponent(SESS.user.id);
     const st={b:"?",w:"?",p:"?"};
-    const [bs,ws,pr,rq,myq,ln]=await Promise.all([
+    const [bs,ws,pr,rq,myq,ln,hist]=await Promise.all([
       fetch(SB_URL+"/rest/v1/books?select=*&owner_id=eq."+me,{headers:h}).then(r=>{st.b=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.b="ERR";return [];}),
       fetch(SB_URL+"/rest/v1/wishes?select=*&owner_id=eq."+me,{headers:h}).then(r=>{st.w=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.w="ERR";return [];}),
       fetch(SB_URL+"/rest/v1/profiles?select=pseudonym,contact_email&id=eq."+me,{headers:h}).then(r=>{st.p=String(r.status);return r.ok?r.json():[];}).catch(()=>{st.p="ERR";return [];}),
       fetch(SB_URL+"/rest/v1/loan_requests?select=id,requester_id,duration,books!inner(id,title)&books.owner_id=eq."+me+"&status=eq.waiting&order=created_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
       fetch(SB_URL+"/rest/v1/loan_requests?select=id,status,books!inner(id,title)&requester_id=eq."+me+"&status=in.(waiting,declined)&order=created_at.desc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
-      fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,status,borrower_seen_at,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.active&order=due_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])
+      fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,status,borrower_seen_at,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.active&order=due_at.asc",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]),
+      fetch(SB_URL+"/rest/v1/loans?select=id,book_id,lender_id,borrower_id,due_at,returned_at,books!inner(id,title)&or=(lender_id.eq."+me+",borrower_id.eq."+me+")&status=eq.returned&order=returned_at.desc&limit=50",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[]) // b58: cronologia prestiti passati
     ]);
     if(st.b==="401"||st.p==="401"){ if(!retried&&await sbRefresh()){ acctSheet(true); return; } sbClearSession(); SESS=null; toast("Sessione scaduta, rientra col link magico"); acctSheet(); return; }
     const cpIds=[...new Set(ln.map(l=>l.lender_id===SESS.user.id?l.borrower_id:l.lender_id))];
     const cp={};
     if(cpIds.length){ (await fetch(SB_URL+"/rest/v1/profiles?select=id,pseudonym,contact_email&id=in.("+cpIds.map(encodeURIComponent).join(",")+")",{headers:h}).then(r=>r.ok?r.json():[]).catch(()=>[])).forEach(p=>{cp[p.id]=p;}); }
     const nick=(pr&&pr[0]&&pr[0].pseudonym)||"";
+    const nHome=bs.filter(b=>["withdrawn","pending","rejected"].indexOf(b.moderation)<0&&b.status!=="lent").length; // b58: bilancio "i miei libri" (in scaffale = approvati non in prestito)
+    const nLent=bs.filter(b=>b.status==="lent").length;
     const rejTxt=r=>r==="typos"?t.rejTypos:r==="duplicate"?t.rejDup:r==="inappropriate"?t.rejBad:r==="outofarea"?t.rejArea:"";
     const stat=b=> b.moderation==="withdrawn"?t.accWd : b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej+(b.mod_reason?" — "+rejTxt(b.mod_reason):"") : b.status==="lent"?t.accLent : b.status==="paused"?t.accPaused : t.accAvail;
     const acts=b=> b.moderation==="withdrawn"?`<button class="pillb" data-act="repropose" data-bid="${b.id}">${t.btnReprop}</button>` : (b.moderation==="pending"||b.moderation==="rejected"||b.status==="lent")?" " : b.status==="paused"?`<button class="pillb" data-act="unpause" data-bid="${b.id}">${t.btnResume}</button>` : `<button class="pillb" data-act="pause" data-bid="${b.id}">${t.btnPause}</button> <button class="pillb" data-act="withdraw" data-bid="${b.id}">${t.btnWithdraw}</button>`;
@@ -677,14 +680,46 @@ async function acctSheet(retried){
       }catch(e){ /* silenzioso: la moderazione resta raggiungibile via SQL */ }
     }
     $("sheet").innerHTML+=
-      `<div class="downer">${t.accHi}${nick?", "+esc(nick):""} 👋 <span style="font-size:.72rem;color:var(--mut)">🔒 ${esc(emMask(SESS.user.email))}</span></div>`+
-      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.accMine}</div>`+
+      `<div class="downer" id="hiRow">${t.accHi}${nick?", <b>"+esc(nick)+"</b>":""} 👋 <button class="pillb" id="nickEdit" title="${t.nickEdit}" aria-label="${t.nickEdit}" style="font-size:.68rem;padding:.08rem .35rem">✏️</button> <span style="font-size:.72rem;color:var(--mut)">🔒 ${esc(emMask(SESS.user.email))}</span></div>`+ // b58: pseudonimo modificabile (l'email resta il riferimento fisso)
+      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.accMine}${(nHome||nLent)?` <span style="font-weight:400;font-size:.8rem;color:var(--mut)">· ${nHome} ${t.balHome}, ${nLent} ${t.balLent}</span>`:""}</div>`+ // b58: bilancio personale
       (rows.length?rows.join(""):`<div class="downer">${t.accNone}</div>`)+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secReq}</div>`+rqHtml+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secLoans}</div>`+lnHtml+
+      `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secPast}</div><div id="pastList"></div>`+ // b58: cronologia
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secMine}</div>`+myqHtml+modHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); accBadge(); acctHintUpd(); closeSheet(); toast(t.accTitle+" ✔"); });
+    // b58: cronologia prestiti passati (ultime 5 + mostra tutto / mostra meno)
+    const pastRow=l=>`<div class="mrow"><span>\ud83d\udcd5 ${esc(l.books.title)}</span><span class="mstat">${t.retOn} ${loanFmtD(l.returned_at||l.due_at)}</span></div>`;
+    const renderPast=all=>{ $("pastList").innerHTML = hist.length
+      ? (all?hist:hist.slice(0,5)).map(pastRow).join("")+(all
+          ? `<div style="text-align:center;padding:.3rem 0"><button class="pillb" id="pastLess">${t.showLess}</button></div>`
+          : (hist.length>5?`<div style="text-align:center;padding:.3rem 0"><button class="pillb" id="pastMore">${t.showAll} (${hist.length})</button></div>`:""))
+      : `<div class="downer">${t.pastNone}</div>`;
+      const pMore=$("pastMore"), pLess=$("pastLess");
+      if(pMore) pMore.addEventListener("click",()=>renderPast(true));
+      if(pLess) pLess.addEventListener("click",()=>renderPast(false));
+    };
+    renderPast(false);
+    // b58: modifica pseudonimo (PATCH profiles, RLS profiles_self_update: solo il proprio profilo; l'email resta fissa e mascherata)
+    const ne=$("nickEdit");
+    if(ne) ne.addEventListener("click",()=>{
+      $("hiRow").innerHTML = `<input class="acctMailIn" id="nickIn" maxlength="40" value="${esc(nick)}" placeholder="${t.nickPh}" style="width:100%;font-size:1rem;padding:.55rem .7rem;margin:.2rem 0 .3rem">`+
+        `<button class="pillb yes" id="nickSave">${t.nickSave}</button> <button class="pillb" id="nickCancel">\u2715</button>`+
+        `<div class="fhint">${t.nickHint}</div>`;
+      $("nickIn").focus();
+      $("nickCancel").addEventListener("click",()=>acctSheet(true));
+      $("nickSave").addEventListener("click",async function(){
+        const v=String($("nickIn").value||"").trim();
+        if(!v){ $("nickIn").focus(); toast(t.nickEmpty); return; }
+        this.disabled=true;
+        try{
+          const r=await sbSend("PATCH","profiles?id=eq."+me,{pseudonym:v});
+          if(!r.ok) throw new Error("nick "+r.status);
+          toast(t.nickSaved,6000); acctSheet(true); // re-render: il saluto mostra il nuovo pseudonimo
+        }catch(e){ this.disabled=false; toast(t.nickErr); }
+      });
+    });
     // b39: le approvazioni nuove mostrate al richiedente si segnano come viste (funzione SECURITY DEFINER: solo borrower_seen_at, solo il proprio prestito) e il badge si aggiorna
     const unseen=ln.filter(l=>l.lender_id!==SESS.user.id&&!l.borrower_seen_at);
     if(unseen.length) Promise.all(unseen.map(l=>sbSend("POST","rpc/mark_loan_seen",{p_loan_id:l.id}).catch(()=>{}))).then(()=>accBadge()).catch(()=>{});
@@ -970,6 +1005,9 @@ Object.assign(T.it,{reqTitle:"Richiedi in prestito",reqBtn:"\ud83d\udce8 Richied
 Object.assign(T.de,{reqTitle:"Ausleihen anfragen",reqBtn:"\ud83d\udce8 Ausleihen anfragen",reqSend:"Anfrage senden",reqSent:"Anfrage gesendet! Die Person mit dem Buch sieht sie in ihrem Konto und antwortet dir hier.",reqErr:"Senden fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",reqOwn:"Dieses Buch scheint deins zu sein: du kannst es nicht selbst ausleihen.",reqDenied:"Vom Server abgelehnt: vielleicht ist das Buch deins, oder du bist mit dem anderen Konto angemeldet (aktive E-Mail in 👤).",reqBad:"Senden wegen eines Datenproblems fehlgeschlagen: sp\u00e4ter noch einmal versuchen.",secReq:"Anfragen zu deinen B\u00fcchern",secReqNone:"Keine offenen Anfragen.",secLoans:"Aktive Ausleihen",loansNone:"Keine laufende Ausleihe.",due:"bis zum",retBtn:"\ud83d\udcd5 Als zur\u00fcckgegeben markieren",retConfirm:"Sicher?",retDone:"Zurückgegeben! Das Buch ist wieder verfügbar: danke. Zum Pausieren oder Zurückziehen benutze die Buttons neben dem Titel in Meine Bücher.",reqYes:"\u2705 Verleihen",reqNo:"Nicht jetzt",reqDone:"Ausleihe registriert! Ihr seht jetzt unten die jeweiligen Kontakte.",reqDecl:"Antwort gesendet: das Buch bleibt im Regal.",secMine:"Deine Anfragen",statW:"\u23f3 wartet auf Antwort",statD:"nicht jetzt",accNew:"genehmigt! schreib der Person \u2192"});
 Object.assign(T.en,{reqTitle:"Request to borrow",reqBtn:"\ud83d\udce8 Request to borrow",reqSend:"Send the request",reqSent:"Request sent! The person who has the book will see it in their account and answer here.",reqErr:"Could not send, please try again later.",reqOwn:"This book seems to be yours: you can't borrow your own book.",reqDenied:"Rejected by the server: the book may be yours, or you're logged in with the other account (see 👤 for the active email).",reqBad:"Could not send due to a data problem: please try again later.",secReq:"Requests for your books",secReqNone:"No pending requests.",secLoans:"Active loans",loansNone:"No loan in progress.",due:"until",retBtn:"\ud83d\udcd5 Mark returned",retConfirm:"Sure?",retDone:"Returned! The book is available again: thank you. To pause or withdraw it, use the buttons next to the title in My books.",reqYes:"\u2705 Lend it",reqNo:"Not now",reqDone:"Loan registered! You can now see each other's contacts below.",reqDecl:"Answer sent: the book stays on the shelf.",secMine:"Your requests",statW:"\u23f3 waiting for an answer",statD:"not now",accNew:"approved! message the lender \u2192"});
 Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will send you a link to sign in. No password, no Google account: any email works.",accSend:"Send me the link",accSent:"Link sent! Check your inbox (including spam) and click the link to sign in.",accErr:"Could not send the link, please try again later.",accLogout:"Sign out",accMine:"My books",accNone:"You have no offers or wishes on the shelf yet.",accPend:"\u23f3 under review",accLent:"\ud83d\udcd5 on loan",accAvail:"\u2705 available",accWish:"\u2728 wish",accRej:"not approved",accHi:"Hi",hintNo:"Not signed in"});
+Object.assign(T.it,{balHome:"a casa",balLent:"in prestito",secPast:"Prestiti passati",pastNone:"Nessun prestito concluso finora.",showAll:"Mostra tutti",showLess:"Mostra meno",retOn:"restituito il",nickEdit:"Cambia pseudonimo",nickPh:"Il tuo pseudonimo",nickHint:"Lo pseudonimo \u00e8 il nome con cui ti vedono prestatore e richiedenti nei flussi di prestito; l'email resta il riferimento privato del tuo account.",nickSave:"Salva",nickSaved:"Pseudonimo aggiornato!",nickErr:"Salvataggio non riuscito, riprova tra un po'.",nickEmpty:"Lo pseudonimo non pu\u00f2 restare vuoto."}); // b58
+Object.assign(T.de,{balHome:"zu Hause",balLent:"verliehen",secPast:"Abgeschlossene Ausleihen",pastNone:"Noch keine abgeschlossene Ausleihe.",showAll:"Alle anzeigen",showLess:"Weniger anzeigen",retOn:"zur\u00fcckgegeben am",nickEdit:"Pseudonym \u00e4ndern",nickPh:"Dein Pseudonym",nickHint:"Das Pseudonym ist der Name, unter dem dir Verleiher und Anfragende im Leihverkehr begegnen; die E-Mail bleibt die private Referenz deines Kontos.",nickSave:"Speichern",nickSaved:"Pseudonym aktualisiert!",nickErr:"Speichern fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",nickEmpty:"Das Pseudonym darf nicht leer bleiben."}); // b58
+Object.assign(T.en,{balHome:"at home",balLent:"on loan",secPast:"Past loans",pastNone:"No loan completed so far.",showAll:"Show all",showLess:"Show fewer",retOn:"returned on",nickEdit:"Change pseudonym",nickPh:"Your pseudonym",nickHint:"The pseudonym is the name lenders and requesters see in the loan flow; your email stays the private reference of your account.",nickSave:"Save",nickSaved:"Pseudonym updated!",nickErr:"Could not save, please try again later.",nickEmpty:"The pseudonym cannot be empty."}); // b58
 Object.assign(T.it,{accPaused:"⏸ in pausa",accWd:"tolto dallo scaffale",btnPause:"⏸ Pausa",btnResume:"▶ Riattiva",btnWithdraw:"Ritira",btnReprop:"Riproponi",pausaDone:"In pausa: il libro non appare più sullo scaffale. ▶ Riattiva per rimetterlo.",pausaBack:"Di nuovo sullo scaffale ✔",wdDone:"Libro ritirato dallo scaffale: se vuoi, lo riproponi quando vuoi.",repropDone:"Riproposto! È di nuovo in revisione: torna sullo scaffale appena approvato."});
 Object.assign(T.de,{accPaused:"⏸ pausiert",accWd:"vom Regal zurückgezogen",btnPause:"⏸ Pause",btnResume:"▶ Aktivieren",btnWithdraw:"Zurückziehen",btnReprop:"Erneut vorschlagen",pausaDone:"Pausiert: das Buch steht nicht mehr im Regal. ▶ Aktivieren stellt es wieder ein.",pausaBack:"Wieder im Regal ✔",wdDone:"Buch vom Regal zurückgezogen: du kannst es jederzeit erneut vorschlagen.",repropDone:"Erneut vorgeschlagen! Es ist wieder in Prüfung und kommt nach Freigabe ins Regal."});
 Object.assign(T.en,{accPaused:"⏸ paused",accWd:"off the shelf",btnPause:"⏸ Pause",btnResume:"▶ Resume",btnWithdraw:"Withdraw",btnReprop:"Re-propose",pausaDone:"Paused: the book is off the shelf. ▶ Resume puts it back.",pausaBack:"Back on the shelf ✔",wdDone:"Book withdrawn from the shelf: you can re-propose it whenever you like.",repropDone:"Re-proposed! It is under review again and returns to the shelf once approved."});
