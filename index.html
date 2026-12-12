@@ -76,10 +76,11 @@
   .acctMailIn{border:1px solid var(--line);border-radius:.55rem;background:var(--card);color:var(--ink)}
   .mrow{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.45rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
   .mrow:last-of-type{border-bottom:none}
-  .secttl{cursor:pointer;user-select:none;-webkit-user-select:none} /* b59: sezioni richiudibili della scheda account */
-  .secttl .seccnt{font:700 .62rem/1.1 system-ui,sans-serif;color:var(--mut);border:1px solid var(--line);border-radius:.8rem;padding:.06rem .34rem;margin-left:.15rem}
-  .secttl .seccaret{display:inline-block;font-size:.72rem;color:var(--mut);margin-right:.1rem;transition:transform .15s}
-  .secttl.closed .seccaret{transform:rotate(-90deg)}
+  .sheet .secttl{display:flex;align-items:center;gap:.4rem;cursor:pointer;user-select:none;-webkit-user-select:none;border:1px solid var(--line);border-radius:.6rem;background:var(--card);padding:.5rem .65rem;margin:.55rem 0 .2rem;font-size:.95rem} /* b60: intestazioni richiudibili come BOX cliccabili (bordo+scheda, come gli altri pulsanti del sito): si riconoscono a colpo d'occhio, mentre le sezioni sempre aperte restano testo semplice. Prefisso .sheet: vince la specificita' di .sheet .dtitle */
+  .sheet .secttl:active{background:var(--paper)}
+  .sheet .secttl .seccnt{font:700 .62rem/1.1 system-ui,sans-serif;color:var(--mut);border:1px solid var(--line);border-radius:.8rem;padding:.06rem .34rem}
+  .sheet .secttl .seccaret{margin-left:auto;display:inline-block;font-size:.95rem;color:var(--terra);transition:transform .15s} /* b60: freccia a destra, grande, terracotta: l'affordance del menu */
+  .sheet .secttl.closed .seccaret{transform:rotate(-90deg)}
   .mstat{font-size:.7rem;color:var(--mut);flex-shrink:0;text-align:right}
   .pillb{font:.75rem system-ui,sans-serif;border:1px solid var(--line);border-radius:.5rem;padding:.15rem .45rem;background:var(--paper);color:var(--ink);cursor:pointer;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
   .pillb.yes{border-color:#42694f;color:#42694f;font-weight:600}
@@ -343,7 +344,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 59 (scheda account: sezioni richiudibili con contatore)">b59</div>
+<div class="bmark" title="build 60 (scheda account: box menu cliccabili, libri e desideri separati)">b60</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -641,8 +642,8 @@ async function acctSheet(retried){
     const rejTxt=r=>r==="typos"?t.rejTypos:r==="duplicate"?t.rejDup:r==="inappropriate"?t.rejBad:r==="outofarea"?t.rejArea:"";
     const stat=b=> b.moderation==="withdrawn"?t.accWd : b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej+(b.mod_reason?" — "+rejTxt(b.mod_reason):"") : b.status==="lent"?t.accLent : b.status==="paused"?t.accPaused : t.accAvail;
     const acts=b=> b.moderation==="withdrawn"?`<button class="pillb" data-act="repropose" data-bid="${b.id}">${t.btnReprop}</button>` : (b.moderation==="pending"||b.moderation==="rejected"||b.status==="lent")?" " : b.status==="paused"?`<button class="pillb" data-act="unpause" data-bid="${b.id}">${t.btnResume}</button>` : `<button class="pillb" data-act="pause" data-bid="${b.id}">${t.btnPause}</button> <button class="pillb" data-act="withdraw" data-bid="${b.id}">${t.btnWithdraw}</button>`;
-    const rows=bs.map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}<br>${acts(b)}</span></div>`)
-      .concat(ws.map(w=>`<div class="mrow"><span>✨ ${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej+(w.mod_reason?" — "+rejTxt(w.mod_reason):""):t.accWish}</span></div>`));
+    const rowsB=bs.map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}<br>${acts(b)}</span></div>`); // b60: libri e desideri in sezioni separate
+    const rowsW=ws.map(w=>`<div class="mrow"><span>✨ ${esc(w.title||"")}</span><span class="mstat">${w.moderation==="pending"?t.accPend:w.moderation==="rejected"?t.accRej+(w.mod_reason?" — "+rejTxt(w.mod_reason):""):t.accWish}</span></div>`);
     const rqHtml=rq.length?rq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}${q.duration?" · "+esc(q.duration):""}</span><span class="mstat"><button class="pillb yes" data-act="lend" data-rid="${q.id}" data-bid="${q.books.id}" data-req="${q.requester_id}" data-dur="${esc(q.duration||"")}">${t.reqYes}</button> <button class="pillb no" data-act="decline" data-rid="${q.id}">${t.reqNo}</button></span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
     const lnHtml=ln.length?ln.map(l=>{ const other=l.lender_id===SESS.user.id?cp[l.borrower_id]:cp[l.lender_id]; const isL=l.lender_id===SESS.user.id; const isNew=!isL&&!l.borrower_seen_at; return `<div class="mrow"${isNew?' style="background:rgba(76,175,80,.15);border-radius:.6rem;padding:.15rem .3rem;margin:.15rem -.15rem"':""}><span>${isNew?"🔔 ":"📕 "}${esc(l.books.title)} · ${esc((other&&other.pseudonym)||"")} ${other&&other.contact_email?"<small>"+esc(other.contact_email)+"</small>":""} · ${t.due} ${loanFmtD(l.due_at)}</span><span class="mstat">${isL?`<button class="pillb yes" data-act="return" data-lid="${l.id}" data-bid="${l.book_id}">${t.retBtn}</button>`:(isNew?"🔔 "+t.accNew:t.accLent)}</span></div>`;}).join(""):`<div class="downer">${t.loansNone}</div>`;
     const myqHtml=myq.length?myq.map(q=>`<div class="mrow"><span>📖 ${esc(q.books.title)}</span><span class="mstat">${q.status==="waiting"?t.statW:t.statD}</span></div>`).join(""):`<div class="downer">${t.secReqNone}</div>`;
@@ -685,13 +686,15 @@ async function acctSheet(retried){
     }
     $("sheet").innerHTML+=
       `<div class="downer" id="hiRow">${t.accHi}${nick?", <b>"+esc(nick)+"</b>":""} \ud83d\udc4b <button class="pillb" id="nickEdit" title="${t.nickEdit}" aria-label="${t.nickEdit}" style="font-size:.68rem;padding:.08rem .35rem">\u270f\ufe0f</button> <span style="font-size:.72rem;color:var(--mut)">\ud83d\udd12 ${esc(emMask(SESS.user.email))}</span></div>`+ // b58: pseudonimo modificabile (l'email resta il riferimento fisso)
-      `<div class="dtitle secttl closed" id="tMine" role="button" tabindex="0" aria-expanded="false" style="font-size:1.05rem;margin:.3rem 0 .2rem"><span class="seccaret">\u25be</span> ${t.accMine}<span class="seccnt">${rows.length}</span>${(nHome||nLent)?` <span style="font-weight:400;font-size:.8rem;color:var(--mut)">\u00b7 ${nHome} ${t.balHome}, ${nLent} ${t.balLent}</span>`:""}</div>`+ // b59: richiudibile, chiuso di default; b58: bilancio personale visibile anche da chiuso
-      `<div id="sMine" hidden>`+(rows.length?rows.join(""):`<div class="downer">${t.accNone}</div>`)+`</div>`+
+      `<div class="dtitle secttl closed" id="tMine" role="button" tabindex="0" aria-expanded="false">${t.accMine}<span class="seccnt">${bs.length}</span>${(nHome||nLent)?` <span style="font-weight:400;font-size:.72rem;color:var(--mut)">\u00b7 ${nHome} ${t.balHome}, ${nLent} ${t.balLent}</span>`:""}<span class="seccaret">\u25be</span></div>`+ // b60: box cliccabile, freccia a destra; b59: chiuso di default, bilancio visibile da chiuso
+      `<div id="sMine" hidden>`+(rowsB.length?rowsB.join(""):`<div class="downer">${t.mineNoneB}</div>`)+`</div>`+
+      `<div class="dtitle secttl closed" id="tWish" role="button" tabindex="0" aria-expanded="false">${t.mineW}<span class="seccnt">${ws.length}</span><span class="seccaret">\u25be</span></div>`+ // b60: desideri separati dai libri
+      `<div id="sWish" hidden>`+(rowsW.length?rowsW.join(""):`<div class="downer">${t.mineNoneW}</div>`)+`</div>`+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secReq}</div>`+rqHtml+
       `<div class="dtitle" style="font-size:1.05rem;margin:.3rem 0 .2rem">${t.secLoans}</div>`+lnHtml+
-      `<div class="dtitle secttl closed" id="tPast" role="button" tabindex="0" aria-expanded="false" style="font-size:1.05rem;margin:.3rem 0 .2rem"><span class="seccaret">\u25be</span> ${t.secPast}<span class="seccnt">${hist.length}</span></div>`+ // b59: richiudibile
+      `<div class="dtitle secttl closed" id="tPast" role="button" tabindex="0" aria-expanded="false">${t.secPast}<span class="seccnt">${hist.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
       `<div id="sPast" hidden><div id="pastList"></div></div>`+
-      `<div class="dtitle secttl closed" id="tMyq" role="button" tabindex="0" aria-expanded="false" style="font-size:1.05rem;margin:.3rem 0 .2rem"><span class="seccaret">\u25be</span> ${t.secMine}<span class="seccnt">${myq.length}</span></div>`+ // b59: richiudibile
+      `<div class="dtitle secttl closed" id="tMyq" role="button" tabindex="0" aria-expanded="false">${t.secMine}<span class="seccnt">${myq.length}</span><span class="seccaret">\u25be</span></div>`+ // b59: richiudibile
       `<div id="sMyq" hidden>`+myqHtml+`</div>`+modHtml+
       `<button class="contact wishc" id="acctOut" style="margin-top:.8rem">${t.accLogout}</button>`;
     $("acctOut").addEventListener("click",async function(){ await sbLogout(); accBadge(); acctHintUpd(); closeSheet(); toast(t.accTitle+" ✔"); });
@@ -708,7 +711,7 @@ async function acctSheet(retried){
     };
     renderPast(false);
     // b59: toggle sezioni richiudibili (I miei libri / Prestiti passati / Le tue richieste; le sezioni d'azione restano sempre aperte)
-    ["Mine","Past","Myq"].forEach(k=>{ const tt=$("t"+k), bb=$("s"+k);
+    ["Mine","Wish","Past","Myq"].forEach(k=>{ const tt=$("t"+k), bb=$("s"+k);
       if(tt&&bb) tt.addEventListener("click",()=>{ bb.hidden=!bb.hidden; tt.classList.toggle("closed",bb.hidden); tt.setAttribute("aria-expanded",String(!bb.hidden)); });
     });
     // b58: modifica pseudonimo (PATCH profiles, RLS profiles_self_update: solo il proprio profilo; l'email resta fissa e mascherata)
@@ -1018,6 +1021,9 @@ Object.assign(T.en,{accTitle:"My account",accIntro:"Enter your email: we will se
 Object.assign(T.it,{balHome:"a casa",balLent:"in prestito",secPast:"Prestiti passati",pastNone:"Nessun prestito concluso finora.",showAll:"Mostra tutti",showLess:"Mostra meno",retOn:"restituito il",nickEdit:"Cambia pseudonimo",nickPh:"Il tuo pseudonimo",nickHint:"Lo pseudonimo \u00e8 il nome con cui ti vedono prestatore e richiedenti nei flussi di prestito; l'email resta il riferimento privato del tuo account.",nickSave:"Salva",nickSaved:"Pseudonimo aggiornato!",nickErr:"Salvataggio non riuscito, riprova tra un po'.",nickEmpty:"Lo pseudonimo non pu\u00f2 restare vuoto."}); // b58
 Object.assign(T.de,{balHome:"zu Hause",balLent:"verliehen",secPast:"Abgeschlossene Ausleihen",pastNone:"Noch keine abgeschlossene Ausleihe.",showAll:"Alle anzeigen",showLess:"Weniger anzeigen",retOn:"zur\u00fcckgegeben am",nickEdit:"Pseudonym \u00e4ndern",nickPh:"Dein Pseudonym",nickHint:"Das Pseudonym ist der Name, unter dem dir Verleiher und Anfragende im Leihverkehr begegnen; die E-Mail bleibt die private Referenz deines Kontos.",nickSave:"Speichern",nickSaved:"Pseudonym aktualisiert!",nickErr:"Speichern fehlgeschlagen, sp\u00e4ter noch einmal versuchen.",nickEmpty:"Das Pseudonym darf nicht leer bleiben."}); // b58
 Object.assign(T.en,{balHome:"at home",balLent:"on loan",secPast:"Past loans",pastNone:"No loan completed so far.",showAll:"Show all",showLess:"Show fewer",retOn:"returned on",nickEdit:"Change pseudonym",nickPh:"Your pseudonym",nickHint:"The pseudonym is the name lenders and requesters see in the loan flow; your email stays the private reference of your account.",nickSave:"Save",nickSaved:"Pseudonym updated!",nickErr:"Could not save, please try again later.",nickEmpty:"The pseudonym cannot be empty."}); // b58
+Object.assign(T.it,{mineW:"I miei desideri",mineNoneB:"Nessuna offerta sullo scaffale.",mineNoneW:"Nessun desiderio espresso."}); // b60
+Object.assign(T.de,{mineW:"Meine W\u00fcnsche",mineNoneB:"Kein Angebot im Regal.",mineNoneW:"Noch kein Wunsch ge\u00e4u\u00dfert."}); // b60
+Object.assign(T.en,{mineW:"My wishes",mineNoneB:"No offers on the shelf.",mineNoneW:"No wishes expressed yet."}); // b60
 Object.assign(T.it,{accPaused:"⏸ in pausa",accWd:"tolto dallo scaffale",btnPause:"⏸ Pausa",btnResume:"▶ Riattiva",btnWithdraw:"Ritira",btnReprop:"Riproponi",pausaDone:"In pausa: il libro non appare più sullo scaffale. ▶ Riattiva per rimetterlo.",pausaBack:"Di nuovo sullo scaffale ✔",wdDone:"Libro ritirato dallo scaffale: se vuoi, lo riproponi quando vuoi.",repropDone:"Riproposto! È di nuovo in revisione: torna sullo scaffale appena approvato."});
 Object.assign(T.de,{accPaused:"⏸ pausiert",accWd:"vom Regal zurückgezogen",btnPause:"⏸ Pause",btnResume:"▶ Aktivieren",btnWithdraw:"Zurückziehen",btnReprop:"Erneut vorschlagen",pausaDone:"Pausiert: das Buch steht nicht mehr im Regal. ▶ Aktivieren stellt es wieder ein.",pausaBack:"Wieder im Regal ✔",wdDone:"Buch vom Regal zurückgezogen: du kannst es jederzeit erneut vorschlagen.",repropDone:"Erneut vorgeschlagen! Es ist wieder in Prüfung und kommt nach Freigabe ins Regal."});
 Object.assign(T.en,{accPaused:"⏸ paused",accWd:"off the shelf",btnPause:"⏸ Pause",btnResume:"▶ Resume",btnWithdraw:"Withdraw",btnReprop:"Re-propose",pausaDone:"Paused: the book is off the shelf. ▶ Resume puts it back.",pausaBack:"Back on the shelf ✔",wdDone:"Book withdrawn from the shelf: you can re-propose it whenever you like.",repropDone:"Re-proposed! It is under review again and returns to the shelf once approved."});
