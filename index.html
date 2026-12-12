@@ -344,7 +344,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 73 (pillola: rifiuti non visti; sezione Le tue richieste auto-aperta con 🔔/verde sulle novità)">b73</div>
+<div class="bmark" title="build 75 (pillola reattiva: si ricalcola appena chiudi la scheda, senza ricaricare)">b75</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -1242,7 +1242,7 @@ function openSheet(b){
   $("sheetClose").addEventListener("click",closeSheet);
   const sfx=$("sheetFix"); if(sfx) sfx.addEventListener("click",()=>fixSheet(b));
 }
-function closeSheet(){ $("overlay").style.display="none"; }
+function closeSheet(){ $("overlay").style.display="none"; setTimeout(accBadge,600); } // b75: alla chiusura ricalcola subito la pillola (i rifiuti visti nella scheda non restano "appesi")
 async function fixSheet(b){ // b35: ✏️ post-approvazione per l'admin (stessa whitelist dell'EF moderate v9): corregge un libro/desiderio APPROVATO segnalato dal post-controllo
   const t=T[S.lang];
   const tbl=b.type==="wish"?"wishes":"books";
