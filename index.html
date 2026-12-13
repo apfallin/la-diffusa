@@ -346,7 +346,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 89 (cap gruppo: conta anche le richieste in attesa, non solo i prestiti attivi)">b89</div>
+<div class="bmark" title="build 90 (fix cap: le fasce DB adult/teen del form contavano nel gruppo sbagliato)">b90</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -461,7 +461,7 @@ const SITE_INFO = "ladiffusa.fjkrx@passinbox.com"; // contatto gestore nel foote
 // Chiavi PUBBLICHE per progetto: la privacy reale e' la Row Level Security del database.
 const SB_URL = "https://fnyljbouqpufhhhrkdgm.supabase.co";
 const LIM = { activePerAgeGroup: 3, waitingRequests: 0 }; // b88: limiti fase iniziale (TODO 7 coda/limiti): max prestiti attivi per gruppo d'eta' (bambini/ragazzi/adulti). waitingRequests = max richieste in attesa (0 = NESSUN limite: tolto b88 su richiesta Andrea, "una richiesta per volta rendeva il sistema molto fastidioso"). VALORI CAMBIABILI SOLO QUI. Enforcement lato client (beta): da irrigidire lato server (EF/constraint) prima o al lancio se serve.
-const AGEGRP = { "0-3":"kid","3-6":"kid","6-9":"kid","9-12":"kid","12+":"teen","adults":"adult" }; // b87: fascia DB -> gruppo grande per il cap
+const AGEGRP = { "0-3":"kid","3-6":"kid","6-9":"kid","9-12":"kid","12+":"teen","adults":"adult","adult":"adult","teen":"teen" }; // b90: fascia DB -> gruppo grande per il cap. ENTRAMBI gli spelling: il form salva "adult"/"teen", lo storico/testseed "adults"/"12+" (causa del bug b89: i libri "adult" finivano nel gruppo kid e il cap adulti contava 0)
 const SB_KEY = "sb_publishable_y0Gh6T0L4_HQZNhdxZKXzw_iy2rYqXF";
 const ADMIN_ID = "7b8b04a0-a0cc-4411-a043-4483682e19df"; // account admin di Andrea: vede la coda di moderazione (l'Edge Function "moderate" verifica comunque il JWT, qui è solo per mostrare la sezione)
 function sbMapOffer(r){ return {title:r.title,author:r.author||"",isbn:r.isbn||"",lang:r.language||"Italiano",kiez:r.kiez||"Mitte",age:r.age_group==="adult"?"adults":r.age_group==="teen"?"12+":r.age_group||"adults",type:"offer",status:r.status==="lent"?"lent":"ok",genre:r.genre||"fiction",desc:r.description||"",coverUrl:r.cover_url||"",cover:r.cover||"#7c6a58",coverId:r.cover_id||"",note:r.note||"",added:r.added||"",dbid:r.id}; }
