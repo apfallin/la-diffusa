@@ -137,6 +137,7 @@
   details.faq summary{cursor:pointer;font-size:.95rem;font-weight:600;font-family:var(--font-head);list-style:none;color:var(--greendk)}
   details.faq summary::-webkit-details-marker{display:none}
   details.faq[open] summary{margin-bottom:.35rem}
+  .how .howlim{margin-top:.65rem;padding:.55rem .7rem;font-size:.8rem;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--green);border-left:.28rem solid var(--green);border-radius:.5rem} /* b91: regola dei limiti in evidenza nel Come funziona */
   .how .tofaq{font-size:.75rem;color:var(--terra);font-weight:600;cursor:pointer;margin-top:.6rem}
   .how .tofaq:hover{text-decoration:underline}
   .faq .fitem{margin:.55rem 0}
@@ -346,7 +347,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 90 (fix cap: le fasce DB adult/teen del form contavano nel gruppo sbagliato)">b90</div>
+<div class="bmark" title="build 91 (regola dei limiti in evidenza nel Come funziona: box verde dedicato)">b91</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -380,6 +381,7 @@
 <details class="how" id="how">
   <summary id="howTitle"></summary>
   <ol id="howList"></ol>
+  <p class="howlim" id="howLim"></p>
   <p class="tofaq" id="howFaq"></p>
 
 </details>
@@ -926,9 +928,10 @@ const T = {
     how:["Hai libri in altre lingue che dormono sullo scaffale? Mettili a disposizione del tuo Kiez: dal telefono, col pulsante «＋ Offri un libro» — basta il titolo, e se vuoi l’ISBN letto col QR.",
       "Cerchi un libro in una lingua particolare? Pubblica il tuo desiderio: se qualcuno del quartiere lo ha, può proporti il prestito direttamente in-app.",
       "Ogni proposta passa una rapida revisione prima di entrare nello scaffale: così il catalogo resta affidabile. La richiesta di prestito avviene in-app: solo quando chi presta accetta, il sistema vi mette in contatto — nessun contatto resta visibile sul sito.",
-      "Ogni prestito è registrato nel tuo account e i promemoria automatici ricordano la restituzione — nessun libro perso. Quanto tenerlo e dove incontrarvi lo decidete voi due. In prestito fino a 3 libri per gruppo d'età (bambini, ragazzi, adulti): così lo scaffale gira per tutti.",
+      "Ogni prestito è registrato nel tuo account e i promemoria automatici ricordano la restituzione — nessun libro perso. Quanto tenerlo e dove incontrarvi lo decidete voi due.",
       "🌱 Fase iniziale: per ora siamo solo a Moabit — gli altri Kiez di Berlino arrivano presto.",
       "Tutto funziona dal telefono, senza app da installare: un account gratuito, la tua email e basta."],
+    howLim:"Regola della fase iniziale: in prestito fino a 3 libri per gruppo d'età (bambini, ragazzi, adulti), contando prestiti in corso e richieste in attesa.",
     howFaq:"Hai altri dubbi? Guarda le domande frequenti, in fondo alla pagina ↓",
     formSent:"Proposta inviata: è in revisione — la trovi nella sezione ⏳ I miei libri del tuo account.",
     faqTitle:"Domande frequenti",
@@ -970,9 +973,10 @@ const T = {
     how:["Du hast Bücher in anderen Sprachen im Regal stehen? Stell sie deinem Kiez zur Verfügung: vom Handy, mit der Schaltfläche «＋ Buch anbieten» — der Titel genügt, die ISBN per QR-Scanner ist optional.",
       "Du suchst ein Buch in einer bestimmten Sprache? Veröffentliche deinen Wunsch: wer es im Viertel hat, kann es dir direkt in der App anbieten.",
       "Jeder Vorschlag wird kurz geprüft, bevor er ins Regal kommt: so bleibt der Katalog zuverlässig. Die Ausleihanfrage läuft in der App — erst wenn die verleihende Person zustimmt, stellt das System den Kontakt her: keine Kontaktdaten bleiben auf der Seite sichtbar.",
-      "Jede Ausleihe wird in deinem Konto vermerkt und automatische Erinnerungen bitten um Rückgabe — kein Buch geht verloren. Wie lange und wo ihr euch trefft, vereinbart ihr miteinander. Ausleihen: bis zu 3 Bücher pro Altersgruppe (Kinder, Jugendliche, Erwachsene) — so bleibt das Regal für alle in Bewegung.",
+      "Jede Ausleihe wird in deinem Konto vermerkt und automatische Erinnerungen bitten um Rückgabe — kein Buch geht verloren. Wie lange und wo ihr euch trefft, vereinbart ihr miteinander.",
       "🌱 Anfangsphase: vorerst nur in Moabit — die anderen Berliner Kieze folgen bald.",
       "Alles läuft vom Handy, ohne App-Installation: ein kostenfreier Account, deine E-Mail genügt."],
+    howLim:"Regel der Startphase: ausleihen bis zu 3 Bücher pro Altersgruppe (Kinder, Jugendliche, Erwachsene) — laufende Ausleihen und offene Anfragen zählen mit.",
     howFaq:"Noch Fragen? Schau in die häufigen Fragen, unten auf der Seite ↓",
     formSent:"Vorschlag gesendet: in Prüfung — du findest ihn unter ⏳ Meine Bücher in deinem Konto.",
     faqTitle:"Häufige Fragen",
@@ -1014,9 +1018,10 @@ const T = {
     how:["Got books in other languages gathering dust on your shelf? Offer them to your Kiez: from your phone, with the «＋ Offer a book» button — the title is enough, and the ISBN scanned with your QR reader is optional.",
       "Looking for a book in a particular language? Post your wish: if someone in the neighbourhood has it, they can offer you the loan directly in-app.",
       "Every proposal goes through a quick review before joining the shelf: that keeps the catalogue reliable. Loan requests happen in-app — only when the lender accepts does the system put you in touch: no contact details stay visible on the site.",
-      "Every loan is recorded in your account and automatic reminders ask for its return — no book gets lost. How long to keep it and where to meet is up to the two of you. Borrow up to 3 books per age group (kids, teens, adults) — that keeps the shelf moving for everyone.",
+      "Every loan is recorded in your account and automatic reminders ask for its return — no book gets lost. How long to keep it and where to meet is up to the two of you.",
       "🌱 Early stage: for now Moabit only — the other Berlin Kieze are coming soon.",
       "Everything runs from your phone, with no app to install: a free account, your email and that's it."],
+    howLim:"Early-stage rule: borrow up to 3 books per age group (kids, teens, adults) — loans in progress and pending requests count.",
     howFaq:"More questions? See the FAQ at the bottom of the page ↓",
     formSent:"Proposal sent: it's under review — you'll find it under ⏳ My books in your account.",
     faqTitle:"Frequently asked questions",
@@ -1386,6 +1391,7 @@ function applyLang(){
   $("qrTitle").textContent=t.qrTitle;
   $("qrBtn").setAttribute("aria-label",t.qrTitle); $("qrBtn").title=t.qrTitle;
   $("howList").innerHTML=t.how.map((s,i)=>`<li class="${i===t.how.length-1?"soon":""}">${s}</li>`).join("");
+  $("howLim").textContent=t.howLim;
   $("faqTitle").textContent=t.faqTitle;
   $("faqList").innerHTML=t.faq.map(p=>`<div class="fitem"><div class="fq">${p[0]}</div><div class="fa">${p[1]}</div></div>`).join("");
   $("howFaq").textContent=t.howFaq;
