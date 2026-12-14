@@ -353,7 +353,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 97 (diagnostica #dbg sulla vista catalog_shelf)">b97</div>
+<div class="bmark" title="build 98 (motivo rifiuto a testo libero visibile nella scheda)">b98</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -659,7 +659,7 @@ async function acctSheet(retried){
     const nick=(pr&&pr[0]&&pr[0].pseudonym)||"";
     const nHome=bs.filter(b=>["withdrawn","pending","rejected"].indexOf(b.moderation)<0&&b.status!=="lent").length; // b58: bilancio "i miei libri" (in scaffale = approvati non in prestito)
     const nLent=bs.filter(b=>b.status==="lent").length;
-    const rejTxt=r=>r==="typos"?t.rejTypos:r==="duplicate"?t.rejDup:r==="inappropriate"?t.rejBad:r==="outofarea"?t.rejArea:"";
+    const rejTxt=r=>r==="typos"?t.rejTypos:r==="duplicate"?t.rejDup:r==="inappropriate"?t.rejBad:r==="outofarea"?t.rejArea:esc(String(r)); // b98: motivo di rifiuto a TESTO LIBERO (modexec) mostrato cosi' com'e'; prima i 4 codici mappati e il resto spariva ("abgelehnt — ")
     const stat=b=> b.moderation==="withdrawn"?t.accWd : b.moderation==="pending"?t.accPend : b.moderation==="rejected"?t.accRej+(b.mod_reason?" — "+rejTxt(b.mod_reason):"") : b.status==="lent"?t.accLent : b.status==="paused"?t.accPaused : t.accAvail;
     const acts=b=> b.moderation==="withdrawn"?`<button class="pillb" data-act="repropose" data-bid="${b.id}">${t.btnReprop}</button> <button class="pillb no" data-act="deleteB" data-bid="${b.id}">${t.btnDelete}</button>` : (b.status==="lent")?" " : b.moderation==="pending"?`<button class="pillb no" data-act="deletePb" data-bid="${b.id}">${t.btnDelete}</button>` : b.moderation==="rejected"?`<button class="pillb no" data-act="deleteB" data-bid="${b.id}">${t.btnDelete}</button>` : b.status==="paused"?`<button class="pillb" data-act="unpause" data-bid="${b.id}">${t.btnResume}</button> <button class="pillb no" data-act="deletePb" data-bid="${b.id}">${t.btnDelete}</button>` : `<button class="pillb" data-act="pause" data-bid="${b.id}">${t.btnPause}</button> <button class="pillb" data-act="withdraw" data-bid="${b.id}">${t.btnWithdraw}</button> <button class="pillb no" data-act="deletePb" data-bid="${b.id}">${t.btnDelete}</button>`;
     const rowsB=bs.slice().sort((a,b)=>String(a.title||"").localeCompare(String(b.title||""))).map(b=>`<div class="mrow"><span>${esc(b.title||"")}</span><span class="mstat">${stat(b)}<br>${acts(b)}</span></div>`); // b63: ordine alfabetico per ricerca visiva; b60: libri e desideri in sezioni separate
