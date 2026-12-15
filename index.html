@@ -353,7 +353,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 102 (conferma richiesta in evidenza + ritorno alla lista del prestatore)">b102</div>
+<div class="bmark" title="build 103 (bottone ritorno alla lista del prestatore ben visibile, anche dalla scheda di richiesta)">b103</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -1258,7 +1258,7 @@ function openSheet(b){
   const owner = b.type==="wish" ? t.wishOwner : t.owner;
   $("sheet").innerHTML =
     `<div class="grab"></div><div class="closeRow"><button class="close" id="sheetClose">✕</button></div>`+
-    (SHELF_REF&&b.dbid?`<button class="pillb" id="shelfBack" style="display:block;margin:0 auto .5rem">\u2190 ${t.shelfBack}</button>`:"")+ // b102: dalla lista del prestatore si torna INDIETRO senza perdere la lista
+    (SHELF_REF&&b.dbid?`<button id="shelfBack" style="display:block;width:100%;margin:0 0 .7rem;padding:.55rem .8rem;font:600 .82rem system-ui,sans-serif;border:1.5px solid var(--greenline);border-radius:.7rem;background:var(--greenbg);color:var(--greendk)">\u2190 ${t.shelfBack}</button>`:"")+ // b102/b103: dalla lista del prestatore si torna INDIETRO senza perdere la lista; b103: prima era .pillb quasi invisibile, ora pulsante largo piena larghezza ben visibile
     `<div class="dcover ${b.type==="wish"?"wish":""}" style="background:${ageTint(b.cover,ageKey(b))}">${coverImg(b,"L")}<div class="ncmsg fb ${b.type==="wish"?"":"fb-"+fbCls(b)}"><b>${b.type==="wish"?"✨":esc(fbTit(b.title))}</b><span>${b.type==="wish"?t.wishCover:t.noCover}</span></div><button class="fav dsfav${isFav(b)?" on":""}" data-fk="${esc(favKey(b))}" title="${isFav(b)?t.favRem:t.favAdd}" aria-label="${isFav(b)?t.favRem:t.favAdd}" onclick="event.stopPropagation();toggleFav(BOOKS[${BOOKS.indexOf(b)}],event)">${isFav(b)?"♥":"♡"}</button></div>`+
     `<div class="dtitle">${esc(b.title)}</div>`+
     (b.author!=="—"&&b.author?`<div class="dauthor">${esc(b.author)}</div>`:"")+
@@ -1378,6 +1378,7 @@ function loanReqSheet(b){ // fase 2: richiesta di prestito in-app
   if(!SESS||!SESS.user||!SESS.user.id){ toast(t.fLogin,6000); acctSheet(); return; }
   $("sheet").innerHTML=
     `<div class="grab"></div><div class="closeRow"><button class="close" onclick="closeSheet()">\u2715</button></div>`+
+    (SHELF_REF&&b.dbid?`<button id="shelfBack" style="display:block;width:100%;margin:0 0 .7rem;padding:.55rem .8rem;font:600 .82rem system-ui,sans-serif;border:1.5px solid var(--greenline);border-radius:.7rem;background:var(--greenbg);color:var(--greendk)">\u2190 ${t.shelfBack}</button>`:"")+ // b103: ritorno alla lista anche dalla scheda di RICHIESTA (prima mancava: se il cap bloccava, si restava chiusi senza via d'uscita)
     `<div class="dtitle">${t.reqTitle}</div>`+
     `<div class="downer">${esc(b.title)}${b.author&&b.author!=="—"?" · "+esc(b.author):""}</div>`+
     `<div class="durLbl" style="margin:.6rem 0 .2rem">${t.dLabel}</div>`+
@@ -1385,6 +1386,7 @@ function loanReqSheet(b){ // fase 2: richiesta di prestito in-app
     `<button class="contact offer" id="reqGo" style="margin-top:1rem">${t.reqSend}</button>`+
     `<div class="dfoot">${t.contactNote}</div>`;
   $("overlay").style.display="flex";
+  const rbk=$("shelfBack"); if(rbk) rbk.addEventListener("click",()=>lenderShelfSheet(SHELF_REF)); // b103: ritorno alla lista del prestatore anche dalla scheda di richiesta
   limCheck(b).then(res=>{ if(!res)return; capNote(res); }).catch(()=>{ capNote("err"); }); // b93: avviso cap = blocco dorato con titolo+spiegazione+link a Come funziona (prima dnote grigia poco visibile); "err" resta fail-closed come b92
   $("reqGo").addEventListener("click",async function(){
     this.disabled=true;
