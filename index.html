@@ -352,7 +352,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 114 (b113 + badge conta le teste della fila, non ogni persona in coda: coincide con le card visibili)">b114</div>
+<div class="bmark" title="build 115 (b114 + badge: posposta conta solo quando il libro ha riaperto: il badge = azione necessaria adesso)">b115</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -573,11 +573,12 @@ async function accBadge(){ // b36: pallino verde se connesso + badge notifiche p
     const dbgC={rq:"?",ov:"?",nw:"?",dc:"?",mod:"-",code:"?"};
     // le due query REST: se il token e' scaduto a mia insaputa (401) rinfresco e riprovo UNA volta, come fa la scheda account
     const qRq=async(retry)=>{
-      const r=await fetch(SB_URL+"/rest/v1/loan_requests?select=id,books!inner(id)&books.owner_id=eq."+me+"&status=in.(waiting,posposta)&order=created_at.asc",{headers:hh()}); // b38: embedding DENTRO il select; b114: conta le TESTE (libri distinti con richiesta da guardare), non ogni persona in fila — FIFO: la scheda mostra solo la testa per libro (decisione m), il badge deve coincidere con le card visibili (feedback Andrea: "2 notifiche che non si vedono" = le 2ª/3ª in coda su un suo libro); incluse le posposta (testa congelata da "non adesso" resta una card da guardare)
+      const r=await fetch(SB_URL+"/rest/v1/loan_requests?select=id,status,books!inner(id,reopens_at)&books.owner_id=eq."+me+"&status=in.(waiting,posposta)&order=created_at.asc",{headers:hh()}); // b38: embedding DENTRO il select; b114: conta le TESTE (libri distinti), non ogni persona in fila; b115: PRINCIPIO ANDREA "il badge = azione necessita ADESSO": le posposta NON contano finché il libro e' congelato (hai gia' risposto, silenzio), CONTANO quando reopens_at e' passato (libro riaperto = momento di riguardare, coincide col promemoria email dei 3gg)
       dbgC.code=r.status;
       if(r.status===401&&!retry&&await sbRefresh()) return qRq(true);
       const j=r.ok?await r.json():[];
-      const heads=[...new Set((Array.isArray(j)?j:[]).map(x=>x.books&&x.books.id))]; // b114: dedup per libro
+      const now=Date.now();
+      const heads=[...new Set((Array.isArray(j)?j:[]).filter(x=>x.status==="waiting"||(x.status==="posposta"&&x.books&&x.books.reopens_at&&new Date(x.books.reopens_at)<=now)).map(x=>x.books&&x.books.id))]; // b115: waiting sempre; posposta solo se il libro ha RIAPERTO; b114: dedup per libro
       dbgC.rq=Array.isArray(j)?j.length:("err "+r.status);
       return heads;
     };
