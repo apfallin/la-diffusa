@@ -352,7 +352,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 116 (b115 + card posposta coerente col badge: riaperta = pulsanti attivi, congelata = mostra quando riapre)">b116</div>
+<div class="bmark" title="build 117 (b116 + badge ragiona PER TESTA come la card: waiting dietro una testa congelata non conta)">b117</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta">Beta</span></div>
@@ -578,7 +578,8 @@ async function accBadge(){ // b36: pallino verde se connesso + badge notifiche p
       if(r.status===401&&!retry&&await sbRefresh()) return qRq(true);
       const j=r.ok?await r.json():[];
       const now=Date.now();
-      const heads=[...new Set((Array.isArray(j)?j:[]).filter(x=>x.status==="waiting"||(x.status==="posposta"&&x.books&&x.books.reopens_at&&new Date(x.books.reopens_at)<=now)).map(x=>x.books&&x.books.id))]; // b115: waiting sempre; posposta solo se il libro ha RIAPERTO; b114: dedup per libro
+      const headByBook={}; (Array.isArray(j)?j:[]).forEach(x=>{ const bid=x.books&&x.books.id; if(bid&&!(bid in headByBook)) headByBook[bid]=x; }); // b117: FIFO — la card mostra SOLO la testa per libro (prima riga, created_at asc); anche il badge deve ragionare PER TESTA: se la testa e' congelata, le persone waiting dietro NON sono azionabili e NON contano (bug trovato da Andrea: "un 1 dove non posso agire" = waiting dietro una testa posposta congelata, fila aperta per disegno)
+      const heads=Object.values(headByBook).filter(x=>x.status==="waiting"||(x.status==="posposta"&&x.books&&x.books.reopens_at&&new Date(x.books.reopens_at)<=now)).map(x=>x.books.id); // b117: conta SOLO teste azionabili, identico alla logica di rendering b116; b115: posposta conta solo con finestra riaperta
       dbgC.rq=Array.isArray(j)?j.length:("err "+r.status);
       return heads;
     };
