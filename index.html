@@ -59,12 +59,13 @@
     border-bottom:1px solid var(--line);
     padding:1.3rem .9rem 1.1rem;margin-bottom:1rem;
   }
-  .toprow{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;max-width:46rem;margin:0 auto}
+  .toprow{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;max-width:46rem;margin:0 auto;position:relative} /* b120: il timbro Beta e' assoluto, la riga non cambia MAI larghezza */
   .logo{font-family:var(--font-head);font-size:1.5rem;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:.45rem;min-width:0;overflow:hidden;flex-shrink:1} /* b29: con l'ingrandimento testi di Firefox la riga andava a capo: ora il logo cede spazio invece di mandare i bottoni sotto */
   .logo .bk{color:var(--green);font-style:italic}
   .logo .mark{font-size:1.3rem}
-  .logo .beta{font:700 .58rem system-ui,sans-serif;letter-spacing:.04em;color:var(--terra);border:1px solid var(--terra);border-radius:.4rem;padding:.08rem .32rem;background:var(--paper);margin-left:.15rem;align-self:center;display:flex;flex-direction:column;align-items:center;gap:.03rem;line-height:1.15}
-  .logo .betaArea{font:600 .42rem system-ui,sans-serif;letter-spacing:.02em} /* b119: didascalia sotto la pillola Beta (la beta di prova e' solo a Moabit) */
+  .beta{position:absolute;left:0;top:calc(100% + .12rem);z-index:6;pointer-events:none;transform:rotate(-6deg);display:flex;flex-direction:column;align-items:center;width:max-content;background:var(--paper);border:1.5px solid var(--terra);border-radius:.45rem;color:var(--terra);padding:.14rem .45rem;line-height:1.12} /* b120: timbro FUORI dalla riga (assoluto, ruotato, sovrapposto alla pagina): non sposta MAI logo ne' bottoni, qualsiasi zoom caratteri */
+  .beta b{font:800 .78rem system-ui,sans-serif;letter-spacing:.05em}
+  .beta .betaArea{font:600 .6rem system-ui,sans-serif;letter-spacing:.01em;width:2.9rem;text-align:center} /* larghezza stretta: la dicitura va su 2 righe (solo/Moabit), timbro totale 3 righe */
   /* terzina uniforme lingua · QR · tema: UNA regola condivisa, compatta — mai farli divergere (lezione Berlin Events, 2 Nov: su Firefox il tema andava a capo) */
   .langSel,.qrBtn,.themeBtn{font-size:.78rem;border:1px solid var(--line);border-radius:.45rem;padding:.26rem .45rem;background:var(--card);color:var(--ink);height:1.7rem;width:2rem;box-sizing:border-box;line-height:1.2;flex-shrink:1;min-width:0} /* b48: tre pulsanti IDENTICI in larghezza/altezza (2rem x 1.7rem); b29: comprimibili per l'ingrandimento testi di Firefox */
   #userBtn{position:relative;padding:.26rem 0} /* b54: l'account torna alle dimensioni condivise degli altri tre (2rem x 1.7rem): Andrea, "stona leggermente" */
@@ -103,8 +104,9 @@
   @media (max-width:26rem){ /* schermi stretti: logo più piccolo, così toprow non va mai a capo */
     .logo{font-size:1.15rem}
     .logo .mark{font-size:1rem}
-    .logo .beta{font-size:.5rem;padding:.04rem .22rem;margin-left:.1rem} /* pillola compatta: la riga non deve mai andare a capo (b28) */
-    .logo .betaArea{font-size:.38rem} /* b119: compatta anche la didascalia */
+    .beta{padding:.1rem .35rem;border-width:1.2px} /* b120: timbro compattissimo: non occupa spazio nella riga, resta solo leggermente piu' piccolo */
+    .beta b{font-size:.64rem}
+    .beta .betaArea{font-size:.5rem;width:2.4rem}
     .toprow{gap:.4rem}
     .langSel,.qrBtn,.themeBtn{padding:.2rem .35rem;height:1.55rem;width:1.9rem}
   }
@@ -354,10 +356,11 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 119 (b118 + didascalia trilingue 'solo Moabit' sotto la pillola Beta)">b119</div>
+<div class="bmark" title="build 120 (b119 + timbro Beta assoluto su 3 righe, fuori dalla riga dell'header: nessun impatto sul layout a nessuno zoom)">b120</div>
 <div class="hero">
   <div class="toprow">
-    <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span><span class="beta"><span>Beta</span><span class="betaArea" id="betaArea">solo Moabit</span></span></div>
+    <div class="logo"><span class="mark">📖</span>La <span class="bk">Diffusa</span></div>
+    <span class="beta"><b>Beta</b><span class="betaArea" id="betaArea">solo Moabit</span></span> <!-- b120: timbro assoluto fuori dalla riga, sovrapposto sotto il logo -->
     <select id="langSel" class="langSel" aria-label="Language">
       <option value="it">IT</option>
       <option value="de">DE</option>
