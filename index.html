@@ -60,9 +60,10 @@
     padding:1.3rem .9rem 1.1rem;margin-bottom:1rem;
   }
   .toprow{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;max-width:46rem;margin:0 auto;position:relative} /* b120: il timbro Beta e' assoluto, la riga non cambia MAI larghezza */
-  .logo{font-family:var(--font-head);font-size:1.5rem;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:.45rem;min-width:0;overflow:hidden;flex-shrink:1;padding-left:3rem} /* b121: spazio per il timbro assoluto a sinistra (ex .mark rimosso); b29: con l'ingrandimento testi di Firefox la riga andava a capo: ora il logo cede spazio invece di mandare i bottoni sotto */
+  .logo{font-family:var(--font-head);font-size:1.5rem;font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:.45rem;min-width:0;flex-shrink:1;position:relative} /* b122: clipping spostato su .ltitle (il timbro assoluto non deve MAI essere tagliato); b29: con l'ingrandimento testi di Firefox la riga andava a capo: ora il logo cede spazio invece di mandare i bottoni sotto */
+  .ltitle{min-width:0;overflow:hidden;white-space:nowrap} /* b122: il testo lungo si ritaglia QUI, il timbro resta fuori */
   .logo .bk{color:var(--green);font-style:italic}
-  .beta{position:absolute;left:-.15rem;top:-.78rem;z-index:6;pointer-events:none;transform:rotate(-8deg);display:flex;flex-direction:column;align-items:center;width:max-content;background:var(--paper);border:1.5px solid var(--terra);border-radius:.45rem;color:var(--terra);padding:.14rem .45rem;line-height:1.12} /* b121: timbro a sinistra del titolo, LEGGERMENTE SOPRA (metà nella fascia alta libera dell'hero): fuori dal flusso, non copre la tagline e non allarga la riga */
+  .beta{position:absolute;left:100%;top:-.62rem;margin-left:.3rem;z-index:6;pointer-events:none;transform:rotate(-8deg);display:flex;flex-direction:column;align-items:center;width:max-content;background:var(--paper);border:1.5px solid var(--terra);border-radius:.45rem;color:var(--terra);padding:.14rem .45rem;line-height:1.12} /* b122: timbro ALLA DESTRA del nome (agganciato al bordo destro del .logo), leggermente sopra: non copre ne' le parole ne' i pulsanti, fuori dal flusso */
   .beta b{font:800 .78rem system-ui,sans-serif;letter-spacing:.05em}
   .beta .betaArea{font:600 .6rem system-ui,sans-serif;letter-spacing:.01em;width:2.9rem;text-align:center} /* larghezza stretta: la dicitura va su 2 righe (solo/Moabit), timbro totale 3 righe */
   /* terzina uniforme lingua · QR · tema: UNA regola condivisa, compatta — mai farli divergere (lezione Berlin Events, 2 Nov: su Firefox il tema andava a capo) */
@@ -101,8 +102,8 @@
   .fhint{font-size:.72rem;color:var(--mut);margin:.2rem 0 0}
   .fnote{font-size:.72rem;color:var(--mut);border-left:3px solid var(--line);padding:.4rem .6rem;margin:.8rem 0 0;border-radius:0 .4rem .4rem 0}
   @media (max-width:26rem){ /* schermi stretti: logo più piccolo, così toprow non va mai a capo */
-    .logo{font-size:1.15rem;padding-left:2.5rem}
-    .beta{padding:.1rem .35rem;border-width:1.2px;top:-.62rem} /* b121: timbro compatto, sempre a sinistra del titolo e sopra la riga */
+    .logo{font-size:1.15rem}
+    .beta{padding:.1rem .35rem;border-width:1.2px;top:-.5rem;margin-left:.2rem} /* b122: timbro compatto, sempre a destra del nome e sopra la riga */
     .beta b{font-size:.64rem}
     .beta .betaArea{font-size:.5rem;width:2.4rem}
     .toprow{gap:.4rem}
@@ -354,11 +355,10 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 121 (b120 + timbro Beta a fianco del titolo a sinistra e leggermente sopra, senza libro emoji, tagline libera)">b121</div>
+<div class="bmark" title="build 122 (b121 + timbro Beta alla destra del nome, sopra la riga: mai sopra parole o pulsanti)">b122</div>
 <div class="hero">
   <div class="toprow">
-    <span class="beta"><b>Beta</b><span class="betaArea" id="betaArea">solo Moabit</span></span> <!-- b121: timbro assoluto a sinistra del titolo, leggermente sopra (come timbrato), NON copre la tagline -->
-    <div class="logo">La <span class="bk">Diffusa</span></div>
+    <div class="logo"><span class="ltitle">La <span class="bk">Diffusa</span></span><span class="beta"><b>Beta</b><span class="betaArea" id="betaArea">solo Moabit</span></span></div> <!-- b122: timbro assoluto agganciato al bordo destro del nome, leggermente sopra: mai sopra parole o pulsanti -->
     <select id="langSel" class="langSel" aria-label="Language">
       <option value="it">IT</option>
       <option value="de">DE</option>
