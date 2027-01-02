@@ -82,7 +82,8 @@
   .sheet .mrow .pillb{font:.68rem system-ui,sans-serif;padding:.1rem .4rem;border-radius:.42rem} /* b63: pulsanti d-azione nelle righe (Pausa/Ritira/Presto...) piu piccoli e quieti */
   .sheet .secttl .seccaret{margin-left:auto;display:inline-block;font-size:.85rem;color:var(--terra);transition:transform .15s} /* b60: freccia a destra, grande, terracotta: l'affordance del menu */
   .sheet .secttl.closed .seccaret{transform:rotate(-90deg)}
-  .mstat{font-size:.68rem;color:var(--mut);text-align:right;min-width:0;flex-shrink:1;max-width:65%;overflow-wrap:anywhere} /* b132: FIX SBORDO definitivo scheda account (feedback Andrea 2 gen, caso statExp DE su «La piscina»): la colonna destra era flex-shrink:0 -> testi lunghi uscivano dal bordo (stessa causa b100/b130); ora si comprime fino al 65% e va a capo (overflow-wrap per parole lunghe). Vale per TUTTE le righe .mrow, chiaro e dark */
+  .mrow>span:first-child{min-width:0;overflow-wrap:anywhere} /* b133: il titolo puo' comprimersi/spezzarsi quando serve (prima no), vedi nota .mstat */
+  .mstat{font-size:.68rem;color:var(--mut);flex-shrink:0;text-align:right;max-width:62%;overflow-wrap:anywhere} /* b132: fix sbordo testi lunghi scheda account (feedback Andrea 2 gen, caso statExp DE su «La piscina»). b133 (ritocco stesso giorno, feedback Andrea: b132 comprimeva anche chip/pulsanti brevi rendendo brutte le righe normali): .mstat NON si comprime di default (come pre-b132, chip e stati brevi su una riga), ma ha TETTO max-width:62%: solo i testi piu' lunghi del tetto si accorciano e vanno a capo DENTRO la propria colonna; il titolo (primo span) assorbe lo spazio restante e puo' wrappare (min-width:0 + overflow-wrap). Vale per TUTTE le .mrow, chiaro e dark */
   .pillb{font:.75rem system-ui,sans-serif;border:1px solid var(--line);border-radius:.5rem;padding:.15rem .45rem;background:var(--paper);color:var(--ink);cursor:pointer;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
   .pillb.yes{border-color:#42694f;color:#42694f;font-weight:600}
   .pillb.no{border-color:var(--mut);color:var(--mut)}
@@ -355,7 +356,7 @@
 </style>
 </head>
 <body>
-<div class="bmark" title="build 132 (fix b131: sbordo testi lunghi nella scheda account — .mstat era flex-shrink:0 e i testi di stato lunghi, es. 'scaduta senza risposta', uscivano dalla riga; ora la colonna si comprime fino al 65% e va a capo, feedback Andrea 2 gen dal caso «La piscina»)">b132</div>
+<div class="bmark" title="build 133 (ritocco b132: la colonna destra delle righe della scheda account non si comprime più di default (chip e stati brevi tornano su una riga come sempre), ha solo un tetto del 62% oltre il quale i testi lunghi vanno a capo dentro la propria colonna; il titolo può wrappare, feedback Andrea 2 gen)">b133</div>
 <div class="hero">
   <div class="toprow">
     <div class="logo"><span class="ltitle">La <span class="bk">Diffusa</span></span><span class="beta"><b>Beta</b><span class="betaArea" id="betaArea">solo Moabit</span></span></div> <!-- b122: timbro assoluto agganciato al bordo destro del nome, leggermente sopra: mai sopra parole o pulsanti -->
